@@ -1,0 +1,43 @@
+# AIOS • product and engineering plan, 14 December 2026
+
+## Request ledger and decisions
+
+1. Study iDroid and ASoftware first. Build a public, open-source Android application with a real iOS runtime, original interface, AI and cross-system actions.
+2. Native ARM64 execution inside one Android app is the product. No iPhone, secondary app, server, PC, root or remote display should be required in use. Android remains the host. The guest must continue to work when the optional bridge is off.
+3. Make shared text and app actions easy to reach, including accessibility. “Memory” means prioritize working RAM and performance only. Do not copy the phone's private files or read other apps' screens.
+4. Target flagship phones now. Defer real-device qualification. Publish the source publicly under prabhu1980/AIOS.
+
+## Study and design choice
+
+| Reference | Evidence and implications |
+| --- | --- |
+| [iDroid v0.8](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d) | Native ARM64 user space on a replacement kernel, Linux processes under Android, Metal to Vulkan or CPU, setup and IPA handling. Its helper has a confirmed clipboard transport with a 4,087-byte text limit. Reuse this GPL-3.0-or-later runtime in-process and preserve its notices. Replace Android identity, art and boot mark as required by [trademark terms](https://github.com/tiann/iDroid/blob/v0.8/TRADEMARKS.md). |
+| [ASoftware iOS](https://github.com/alpersamur3/asoft-ios-android) and [changes](https://github.com/alpersamur3/asoft-ios-android/releases) | Guest versions and GPU support differ. Certain cellular features depend on rooted takeover. Keep Android and its phone stack available throughout. No claim of performance superiority without matched device trials. |
+| [Android memory management](https://developer.android.com/topic/performance/memory-management) | Android reclaims processes under pressure. Never promise all physical RAM or preallocate it. Reduce render targets when constrained, respect battery saver and thermal limits. |
+| [Accessibility button](https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo) and [intents](https://developer.android.com/guide/components/intents-common) | Offer opt-in one-touch access without window content, gesture injection, key logging, automatic calls or SMS. Keep personal actions under user review. |
+
+## Work sequence and acceptance
+
+Outcome for 0.1 is an installable experimental build and reproducible source. Each row maps capability to component, work package, executable change and an observable check.
+
+| ID | Capability / component | Work and observable check |
+| --- | --- | --- |
+| R1 | Native execution / runtime | Pin v0.8 source and release hashes. Compile the Android layer and renamed JNI display library, package matched arm64 engine, GPU, audio, camera and guest tools. Inspect ABI, signing and assets. No Apple firmware in source or APK. |
+| R2 | Independent session / console | One launch or resume action, setup and compatibility checks, local IPSW or explicit firmware acquisition, recovery and runtime settings. Gate unsupported CPUs without a fake boot. Preserve upstream Home, app switching, sound, sensors and picture-in-picture. |
+| B1 | Data / clipboard | Use the actual guest helper in both directions. Allow reviewed Android shares, selected text, paste and typed drafts. Respect byte limits, setup, focus, cancellation, timeout and guest permission. Never poll a background clipboard. |
+| B2 | Communication / Android actions | Route selected numbers, links, email and editable SMS to system handlers, return via guest quick controls. Include Android sharing and user-selected unencrypted IPA/TIPA import. No reading private histories, direct SIM access, iMessage promises or automatic sends. |
+| B3 | Accessible access / Android | Optional accessibility button to open the bridge without capturing content. Support normal launcher, selection and sharing paths with the service disabled. |
+| I1 | AI / offline assistance | Provide real local classification of user-selected text to suggest useful actions. Show the recommendation before handoff. Evaluate on held-out examples, keep drafts local and retain manual controls. |
+| P1 | Smoothness / resource policy | Read live available and total RAM, storage, battery saver and thermal state. Offer adaptive, responsive and manual choices with actual hooks into display configuration. Measure policy outcomes separately from speed on hardware. |
+| U1 | Interface / journeys | Original AIOS launcher, coherent console, accessible text actions, live readiness, dark and light, large text, navigation and empty/error states. Test launch, share-to-draft and performance changes on an isolated emulator. |
+| D1 | Delivery / reproducibility | Public source, GPL notices and build instructions, automated checks and status. Keep credentials, firmware, personal data, signing keys and generated binaries out of git. Verify remote commit and visibility. |
+
+Assembly order is R1 → R2, B1 → B2 + I1, R2 → P1, then B3 + U1 integrate all three journeys → D1. The build must fail closed on upstream drift. Regenerate derived files on each build. Preferences must survive restart. Do not retry consequential actions.
+
+## Qualification and next releases
+
+1. Check deterministic policy, AI and input handling locally, compile Java/JNI, inspect the signed APK, and check for private files.
+2. Exercise automated Android UI flows and denied/unsupported paths. Verify the real bridge on a test phone later, including Unicode, interruption, rejected paste, oversized text, clipboard round trips, calls, SMS and a user-owned test app. Android emulator results cannot validate an iOS boot.
+3. Compare against the two references on identical hardware and software where possible. Record cold/warm boot to interactive Home, median and p95 frame times, dropped frames, guest memory and Android free memory, battery drain and thermal state over 30 minutes. Repeat each run at least three times before claiming a win.
+
+Future work after hardware evidence includes a guest share extension for document exchange, consented contacts and notification integration, pinned guest app shortcuts, opt-in on-device rewriting, and per-device profiles learned from measured frame pacing. Full call audio, carrier messaging history, App Store DRM and Apple account services are outside this build. No default file mirroring. See [Apple software agreements](https://www.apple.com/legal/sla/) before using any firmware. Only use materials you have permission to run.
