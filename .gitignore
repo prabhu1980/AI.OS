@@ -1,0 +1,17 @@
+build/
+out/
+*.keystore
+*.jks
+*.apk
+*.ipa
+*.ipsw
+*.aab
+*.mobileprovision
+*.p12
+*.pem
+__pycache__/
+.env*
+local.properties
+.idea/
+.vscode/
+*.log
