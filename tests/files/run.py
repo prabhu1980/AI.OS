@@ -1,4 +1,4 @@
-"""Run from the repository root with python tests/files/run.py emulator-5582.
+"""Run from the repository root with python tests/files/run.py emulator-5582 [--sync].
 
 Requires ANDROID_HOME (SDK 36, build-tools 36.0.0), JAVA_HOME (17+) and an
 unlocked, disposable English emulator with the stock Android document picker.
@@ -36,7 +36,8 @@ def build(work, sdk, exe, package):
     run(bt / ("aapt2" + exe), "link", "-o", apk, "-I", jar, "--manifest", manifest)
     run(jdk / ("javac" + exe), "--release", "8", "-encoding", "UTF-8", "-d", classes,
         "-cp", jar, Path(__file__).with_name("FilesActivity.java"), root / "src/GuestFolder.java",
-        root / "src/FilePanel.java")
+        root / "src/FilePanel.java", root / "src/Glyph.java",
+        root / "src/FolderSyncPlan.java", root / "src/FolderSync.java")
     run(jdk / ("jar" + exe), "cf", work / "code.jar", "-C", classes, ".")
     run(jdk / ("java" + exe), "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", jar,
         "--min-api", "26", "--output", work, work / "code.jar")
@@ -49,7 +50,7 @@ def build(work, sdk, exe, package):
     return apk
 
 
-def test(work, serial):
+def test(work, serial, sync=False):
     if not re.fullmatch(r"emulator-\d+", serial):
         raise ValueError("Only use a disposable emulator")
     sdk = Path(os.environ["ANDROID_HOME"])
@@ -63,6 +64,17 @@ def test(work, serial):
     fixture = work / filename
     payload = ("Android ⇄ iOS · Files • こんにちは\n" * 2048).encode()
     fixture.write_bytes(payload)
+    tree = "aios-" + secrets.token_hex(6)
+    folder = "/sdcard/Documents/" + tree
+    made = False
+
+    def verify_copy(expected, *command):
+        # Cover a normal 20 s foreground pass, settling time and emulator delays.
+        for _ in range(40):
+            if run(*adb, "exec-out", *command) == expected:
+                return
+            time.sleep(1)
+        raise AssertionError("No matching automatically copied file")
 
     def find(label, tap=True):
         for attempt in range(5):
@@ -99,10 +111,14 @@ def test(work, serial):
     apk = build(work, sdk, ext, package)
     run(*adb, "install", "--no-incremental", apk)
     try:
+        if sync:
+            run(*adb, "shell", "mkdir", folder)
+            made = True
         run(*adb, "push", fixture, download)
         run(*adb, "shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
             "-d", "file://" + download)
-        run(*adb, "shell", "am", "start", "-W", "-n", package + "/dev.aios.mobile.FilesActivity")
+        run(*adb, "shell", "am", "start", "-W", "-n", package + "/dev.aios.mobile.FilesActivity",
+            "--es", "testFolder", tree)
         find("Choose Android files")
         find(filename)
         find("Copy 1 file to iOS")
@@ -116,11 +132,30 @@ def test(work, serial):
         if run(*adb, "exec-out", "cat", download) != payload:
             raise AssertionError("Export bytes differ")
         print("PASS Android document picker round trip", len(payload), "bytes")
+        if sync:
+            find("Set up folder sync")
+            find(tree, tap=False)
+            find("Use this folder")
+            find("Allow")
+            find("Enable sync")
+            find("Disconnect folder", tap=False)
+            verify_copy(payload, "cat", folder + "/" + filename)
+            print("PASS automatic copy to Android")
+            other = b"second Android file\n" * 4096
+            fixture.write_bytes(other)
+            run(*adb, "push", fixture, folder + "/second.txt")
+            verify_copy(other, "run-as", package, "cat", guest.rsplit("/", 1)[0] + "/second.txt")
+            print("PASS automatic copy to synthetic iOS folder")
+            find("Disconnect folder")
+            find("Set up folder sync", tap=False)
     finally:
         run(*adb, "shell", "rm", "-f", download)
         run(*adb, "uninstall", package)
+        if made:
+            run(*adb, "shell", "rm", "-f", folder + "/" + filename, folder + "/second.txt")
+            run(*adb, "shell", "rmdir", folder)
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="aios-docs-") as sandbox:
-        test(Path(sandbox), sys.argv[1])
+        test(Path(sandbox), sys.argv[1], "--sync" in sys.argv[2:])

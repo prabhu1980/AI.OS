@@ -43,6 +43,26 @@ final class Glyph extends Drawable {
             case 10:
                 lines(2,9,6,9,12,4,12,20,6,15,2,15,2,9);
                 path.addArc(6,7,17,17,-45,90); path.addArc(2,3,21,21,-45,90); break;
+            case 11:
+                path.moveTo(7,19); path.lineTo(3,22); path.lineTo(3,16);
+                path.cubicTo(-1,9,5,3,12,3); path.cubicTo(25,3,25,20,12,20);
+                path.quadTo(9,20,7,19); lines(8,10,16,10); lines(8,14,13,14); break;
+            case 12:
+                for(int i=0;i<32;i++) {
+                    double a=(i+.5)*Math.PI/16;
+                    float r=(i%4==1||i%4==2)?10:8;
+                    float x=12+r*(float)Math.cos(a),y=12+r*(float)Math.sin(a);
+                    if(i==0) path.moveTo(x,y); else path.lineTo(x,y);
+                }
+                path.close(); circle(12,12,3.5f); break;
+            case 13:
+                circle(12,7,4); path.moveTo(4,21); path.cubicTo(4,11,20,11,20,21); break;
+            case 14: lines(5,12,19,12); lines(12,5,12,19); break;
+            case 15: circle(10,10,7); lines(15,15,21,21); break;
+            case 16: box(5,4,19,22,3);box(9,2,15,6,1);lines(9,11,15,11);lines(9,15,13,15);break;
+            case 17: lines(8,6,12,2,16,6);lines(12,2,12,15);lines(8,10,4,10,4,21,20,21,20,10,16,10);break;
+            case 18: lines(15,4,7,12,15,20);break;
+            case 19: lines(5,12,19,12);lines(13,6,19,12,13,18);break;
             default: throw new IllegalArgumentException("Unknown glyph");
         }
     }

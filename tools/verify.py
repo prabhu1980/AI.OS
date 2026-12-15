@@ -56,6 +56,10 @@ def verify(path, preview=False):
         info = plistlib.loads(apk.read(folder+'Info.plist'))
         require(info['CFBundleIdentifier']=='dev.aios.link' and info['CFBundleExecutable']=='AIOSLink',
                 'Link bundle mismatch')
+        require(info['CFBundleVersion']=='2' and info['CFBundleShortVersionString']=='0.2'
+                and info['CFBundleURLTypes'][0]['CFBundleURLSchemes']==['aioslink'],
+                'Link update or Shortcuts registration missing')
+        require(apk.read(folder+'Icon.png').startswith(b'\x89PNG\r\n\x1a\n'), 'Missing Link artwork')
         verify_link(apk.read(folder+'AIOSLink'))
         for name in ('LICENSE','NOTICES.txt','AIOS-CREDITS.md','daemons/idroid-installd','daemons/idroid-dns',
                      'camera/ISP.mediacapture','audio/iDroidAudio.driver/iDroidAudio',

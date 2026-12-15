@@ -4,6 +4,7 @@ package dev.aios.mobile;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -44,6 +45,28 @@ public final class FilesActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         panel.save(state);
         super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        FolderSync.resume(this);
+    }
+
+    @Override protected void onPause() {
+        FolderSync.pause(this);
+        super.onPause();
+    }
+
+    // Only the fixture supplies a starting directory. DocumentsUI still grants access
+    // through its normal user-facing controls and the app still asks for confirmation.
+    @Override public void startActivityForResult(Intent intent, int code) {
+        String folder = getIntent().getStringExtra("testFolder");
+        if (Intent.ACTION_OPEN_DOCUMENT_TREE.equals(intent.getAction()) && folder != null
+                && folder.matches("aios-[0-9a-f]{12}")) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", "primary:Documents/" + folder));
+        }
+        super.startActivityForResult(intent, code);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent intent) {

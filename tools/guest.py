@@ -13,16 +13,20 @@ def build_guest(bin_dir, work):
                     '-Os', '-Werror', '-c', 'guest/Link.m', '-o', obj], check=True)
     # Link-time symbol declarations for public OS frameworks. No stubs ship.
     libs = {
-        '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder', '___stack_chk_guard', '___stack_chk_fail'],
+        '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder', '___stack_chk_guard', '___stack_chk_fail',
+            '_open', '_read', '_write', '_close', '_unlink', '_mkfifo'],
         '/usr/lib/libobjc.A.dylib': ['__objc_empty_cache', '_OBJC_CLASS_$_NSObject',
             '_OBJC_METACLASS_$_NSObject'] + ['_objc_'+s for s in (
             'alloc autoreleasePoolPop autoreleasePoolPush autoreleaseReturnValue msgSend msgSendSuper2 '
             'release retain retainAutoreleasedReturnValue unsafeClaimAutoreleasedReturnValue storeStrong').split()],
         '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation': ['___CFConstantStringClassReference'],
-        '/System/Library/Frameworks/Foundation.framework/Foundation': ['_NSHomeDirectory'] +
-            ['_OBJC_CLASS_$_NS'+n for n in 'CharacterSet Dictionary FileManager JSONSerialization String URLComponents UUID'.split()],
+        '/System/Library/Frameworks/Foundation.framework/Foundation': ['_NSHomeDirectory',
+            '_NSFileHandleDataAvailableNotification'] +
+            ['_OBJC_CLASS_$_NS'+n for n in ('CharacterSet Date Dictionary FileHandle FileManager '
+                'JSONSerialization NotificationCenter String URLComponents UUID UserDefaults').split()],
         '/System/Library/Frameworks/UIKit.framework/UIKit': [
             '_UIApplicationMain', '_UIAccessibilityPostNotification', '_UIAccessibilityAnnouncementNotification',
+            '_UIPasteboardChangedNotification', '_OBJC_CLASS_$_UIPasteboard',
             '_UIFontTextStyleBody', '_UIFontTextStyleHeadline', '_UIFontTextStyleTitle1',
             '_OBJC_METACLASS_$_UIResponder', '_OBJC_METACLASS_$_UIViewController'] +
             ['_OBJC_CLASS_$_UI'+n for n in 'Button Color Font Label Responder ScrollView StackView TextField TextView ViewController Window'.split()]
@@ -44,7 +48,8 @@ def build_guest(bin_dir, work):
     scene = dict(UISceneConfigurationName='Default', UISceneDelegateClassName='LinkScene')
     info = dict(CFBundleIdentifier=bundle_id, CFBundleExecutable='AIOSLink',
         CFBundleName='AIOS Link', CFBundleDisplayName='AIOS Link', CFBundlePackageType='APPL',
-        CFBundleVersion='1', CFBundleShortVersionString='0.1', CFBundleSupportedPlatforms=['iPhoneOS'],
+        CFBundleVersion='2', CFBundleShortVersionString='0.2', CFBundleSupportedPlatforms=['iPhoneOS'],
+        CFBundleURLTypes=[dict(CFBundleURLName=bundle_id, CFBundleURLSchemes=['aioslink'])],
         CFBundleIconFiles=['Icon.png'], UIDeviceFamily=[1], MinimumOSVersion='27.0',
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,
             UISceneConfigurations=dict(UIWindowSceneSessionRoleApplication=[scene])),

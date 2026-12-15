@@ -12,6 +12,13 @@ __attribute__((objc_root_class)) @interface NSObject
 @end
 @interface NSString : NSObject
 @property(readonly) U length;
+@property(readonly) const char *fileSystemRepresentation;
+@property(readonly) NSString *lowercaseString;
+- (instancetype)initWithBytes:(const void*)bytes length:(U)length encoding:(U)encoding;
+- (id)dataUsingEncoding:(U)encoding;
+- (BOOL)writeToFile:(NSString*)path atomically:(BOOL)atomic encoding:(U)encoding error:(id*)error;
+- (NSString*)stringByAppendingString:(NSString*)text;
+- (BOOL)isEqualToString:(NSString*)text;
 - (unsigned short)characterAtIndex:(U)index;
 - (NSString*)stringByTrimmingCharactersInSet:(id)set;
 - (BOOL)containsString:(NSString*)string;
@@ -19,12 +26,28 @@ __attribute__((objc_root_class)) @interface NSObject
 + (instancetype)stringWithContentsOfFile:(NSString*)file encoding:(U)encoding error:(id*)error;
 - (BOOL)hasPrefix:(NSString*)prefix;
 @end
+@interface NSArray : NSObject
+@property(readonly) U count;
+- (id)objectAtIndex:(U)index;
+@end
+@interface NSSet<ObjectType> : NSObject
+@property(readonly) U count;
+@property(readonly) ObjectType anyObject;
+@end
+@interface NSURL : NSObject
+@property(readonly) NSString *absoluteString;
+@end
+@interface NSURLQueryItem : NSObject
+@property(readonly) NSString *name, *value;
+@end
 @interface NSCharacterSet : NSObject
 + (instancetype)whitespaceAndNewlineCharacterSet;
 @end
 @interface NSURLComponents : NSObject
 + (instancetype)componentsWithString:(NSString *)string;
 @property(readonly) NSString *host, *user, *password;
+@property(readonly) NSString *scheme, *path, *fragment;
+@property(readonly) NSArray *queryItems;
 @property(readonly) id port;
 @end
 extern NSString *NSHomeDirectory(void);
@@ -43,7 +66,38 @@ extern NSString *NSHomeDirectory(void);
 @end
 @interface NSData : NSObject
 @property(readonly) U length;
+- (void)getBytes:(void*)buffer length:(U)length;
 - (BOOL)writeToFile:(NSString*)file atomically:(BOOL)atomic;
+@end
+@interface NSUserDefaults : NSObject
++ (instancetype)standardUserDefaults;
+- (BOOL)boolForKey:(NSString*)key;
+- (void)setBool:(BOOL)value forKey:(NSString*)key;
+@end
+@interface NSDate : NSObject
++ (double)timeIntervalSinceReferenceDate;
+@end
+@interface NSNotification : NSObject
+@property(readonly) id object;
+@end
+@interface NSNotificationCenter : NSObject
++ (instancetype)defaultCenter;
+- (void)addObserver:(id)observer selector:(SEL)selector name:(NSString*)name object:(id)sender;
+- (void)removeObserver:(id)observer name:(NSString*)name object:(id)sender;
+@end
+extern NSString *const NSFileHandleDataAvailableNotification;
+@interface NSFileHandle : NSObject
+- (instancetype)initWithFileDescriptor:(int)descriptor closeOnDealloc:(BOOL)close;
+- (void)waitForDataInBackgroundAndNotify;
+- (void)closeFile;
+@property(readonly) int fileDescriptor;
+@end
+extern NSString *const UIPasteboardChangedNotification;
+@interface UIPasteboard : NSObject
++ (instancetype)generalPasteboard;
+@property(readonly) long changeCount;
+@property(readonly) BOOL hasStrings;
+@property(copy) NSString *string;
 @end
 @interface NSJSONSerialization : NSObject
 + (NSData*)dataWithJSONObject:(id)obj options:(U)options error:(id*)error;
@@ -132,6 +186,12 @@ extern void UIAccessibilityPostNotification(unsigned int notification, id argume
 @property(readonly) UIView *view;
 @end
 @class UIWindowScene, UIScene, UISceneSession, UISceneConnectionOptions;
+@interface UIOpenURLContext : NSObject
+@property(readonly) NSURL *URL;
+@end
+@interface UISceneConnectionOptions : NSObject
+@property(readonly) NSSet<UIOpenURLContext *> *URLContexts;
+@end
 @interface UIWindow : UIView
 - (instancetype)initWithWindowScene:(UIWindowScene*)scene;
 @property(strong) UIViewController *rootViewController;

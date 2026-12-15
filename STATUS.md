@@ -1,6 +1,27 @@
 # AIOS status
 
-## 0.1.0-alpha · 15 December 2026
+## 0.2.0-alpha · 15 December 2026
+
+**Android upgrade and simulated integration tests passed. Physical iOS operation is unverified.** The test environment was the isolated AIOS_API36 x86-64 Android 16 emulator. It can translate the Android package but AIOS rejects it for an iOS boot. No Apple firmware was supplied or downloaded.
+
+| Area | Observed result |
+| --- | --- |
+| Update | Installed 0.2 over 0.1 without uninstalling. The Android app ID, first-install time and a preselected Responsive preference survived. Reinstalled the final 0.2 APK and matched its SHA-256 against the installed base.apk. No populated iOS filesystem was present. |
+| UI | Checked light mode at 1080 × 2400, dark mode at 720 × 1720 with font scale 1.30, animation replay, reduced motion, the Indian flag and heart credit, app pins, sensor snapshots and developer diagnostics. Inspected the animation recording. |
+| Phone | A synthetic text command reached Google Dialer and Google Messages through the Android actions. No call was placed and no SMS was sent. Native iOS Shortcut invocation needs an actual guest. |
+| Clipboard | The Android fixture exchanged text both ways with synthetic guest pipes, skipped a marked private clip and exercised disconnect. Java tests covered filtering, freshness and duplicate events. The actual iOS paste prompt has not been exercised. |
+| Files | A real Android DocumentsUI grant connected a dedicated test folder. The fixture verified 92,160 bytes to Android and 81,920 bytes back to synthetic iOS storage with no refresh action, then disconnected. A separate 92,160-byte manual round trip passed. |
+| Rendering | Policy tests covered adaptive, responsive and manual preferences across display rates and thermal states. Hints are requests to Android. No sustained speed, frame rate or battery improvement is claimed. |
+| Packaging | Compiled the Android UI, native ARM64 display code and ARM64 Link app. Verified the APK signature, ABI, Link page hashes, URL scheme and icon. The automatic Link installation path is compiled. Installation in a real guest remains unverified. |
+
+### Release identity
+
+- Package `dev.aios.mobile` · version code 2 · development signature
+- APK SHA-256 `6296d3ece1961fad897a97735ad53f2d77d7e935c3eaf5eaac9745a662ce6c5c`
+- Signing certificate SHA-256 `fdbbce4ea739e933193d097f34e0ed80b712fda251a6ad63cf70d060dc571453`
+- Native companion `dev.aios.link` · version 0.2 · build 2
+
+## Previous release · 0.1.0-alpha · 15 December 2026
 
 **Android build and emulator checks passed. Native iOS operation is unverified.** The selected firmware profile is iPhone 14 (iPhone14,7), iOS 27.2.1 build 24B156. The pinned runtime is iDroid v0.8 at 5513f0fb126205b2e983ee9810548dd8be78907d. No Apple firmware was downloaded or included in these tests.
 
@@ -26,11 +47,11 @@ The emulator's ARM translator initially met a loose ABI check. AIOS now checks f
 - APK SHA-256 `086ee8f7f5a1fc1d8f66773c13ee6382b0e07e5cb2658cad112789f4b899f9e7`
 - Signing certificate SHA-256 `fdbbce4ea739e933193d097f34e0ed80b712fda251a6ad63cf70d060dc571453`
 
-### Next acceptance test
+## Physical ARM64 acceptance test
 
 Use a spare supported ARM64 phone and firmware authorized for this use. Keep a record of the phone model, Android build, kernel, RAM, available storage, GPU and driver. Avoid publishing identifiers, logs or account details.
 
-1. Confirm the setup guide detects the device correctly. Test interrupted setup and recovery before measuring the first and subsequent boots to an interactive Home Screen.
+1. On a backed-up 0.1 installation, verify user data and guest settings survive an update. Check the existing guest launches without a firmware reinstall and the new Link build appears once. On a fresh device, confirm the setup guide detects the device correctly. Test interrupted setup and recovery before measuring the first and subsequent boots to an interactive Home Screen.
 2. Open AIOS Link in iOS. Verify both directions with a Unicode note, then reject a paste, try a long draft and check that stale requests are ignored. Confirm that returning from Android does not restart the session.
 3. Verify the number and message body in the system handlers. Confirm cancellation first. Use a consenting test recipient for any live carrier test.
 4. Compare checksums after a file round trip. Test duplicate names, interrupted copies, contact import, and a permitted IPA. Never assume a queued install succeeded.

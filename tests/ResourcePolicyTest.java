@@ -47,6 +47,21 @@ public final class ResourcePolicyTest {
         }
         expect(ResourcePolicy.decide("manual", 8*GIB, GIB, GIB, true, true, 4),
                 3, 0, "Manual leaves all decisions to the original runtime");
+
+        for (String mode : new String[]{"adaptive", "responsive", "manual"}) {
+            for (int hz : new int[]{0, 24, 30, 48, 60, 90, 120, 144, 165}) {
+                for (int thermal = -1; thermal <= 6; thermal++) {
+                    int limit = ResourcePolicy.liveRate(mode, hz, thermal);
+                    int expected = mode.equals("manual") || thermal < 2 ? hz
+                            : Math.min(hz, thermal == 2 ? 60 : 30);
+                    check(limit == expected, "Foreground rate must preserve low caps and manual settings");
+                    boolean responsive = mode.equals("responsive") && thermal >= 0 && thermal < 2;
+                    check(ResourcePolicy.lowLatency(mode, true, false, thermal) == responsive, "Latency guard");
+                    check(!ResourcePolicy.lowLatency(mode, false, false, thermal), "Inactive panel");
+                    check(!ResourcePolicy.lowLatency(mode, true, true, thermal), "Saver disables latency hints");
+                }
+            }
+        }
         System.out.println("ResourcePolicyTest passed");
     }
 }

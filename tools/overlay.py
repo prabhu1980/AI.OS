@@ -33,6 +33,8 @@ def overlay(app):
         (app/'res/drawable'/(name+'.xml')).unlink()
     manifest = app/'AndroidManifest.xml'
     change(manifest,'<application','''<queries>
+        <intent><action android:name="android.provider.Telephony.SMS_DELIVER"/></intent>
+        <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/></intent>
     </queries>
@@ -138,10 +140,31 @@ def overlay(app):
             if (u == null || !"content".equals(u.getScheme()) || u.getAuthority() == null
                     || u.getAuthority().equals(LogProvider.AUTHORITY)) continue;''')
     change('PanelView','new BootAnimation()', 'new BootAnimation(getResources())')
+    # Do not make an already running guest wait for the introductory artwork.
+    change('PanelView','homeShown(now) && now - splashStart >= (long) (BootAnimation.INTRO * 1000)', 'homeShown(now)')
+    change('PanelView','SPLASH_FADE_MS = 500;', 'SPLASH_FADE_MS = 220;')
+    change('PanelView','if (splashFade != 0 && now - splashFade >= SPLASH_FADE_MS)',
+           'if (splashFade != 0 && (!BootAnimation.enabled() || now - splashFade >= SPLASH_FADE_MS))')
+    change('PanelView','up || now - splashStart < (long) (BootAnimation.INTRO * 1000)',
+           'up || (BootAnimation.enabled() && now - splashStart < (long) (BootAnimation.INTRO * 1000))')
+    change('PanelView','return Math.min(BootAnimation.INTRO, (now - splashStart) / 1000f);',
+           'return BootAnimation.enabled() ? Math.min(BootAnimation.INTRO, (now - splashStart) / 1000f) : BootAnimation.INTRO;')
+    change('PanelView','SPLASH_WIDTH = 0.22f;', 'SPLASH_WIDTH = 0.30f;')
+    change('PanelView','private volatile int requestedHz;', 'private volatile int requestedHz;\n    final LiveDisplay live = new LiveDisplay(this, this::applyRateNow);')
+    change('PanelView','applyRate(effectiveHz(saver));', 'applyRate(live.limit(effectiveHz(saver), saver));',2)
+    change('PanelView','&& !saverOn && requestedHz >= 90', '&& !saverOn && !live.throttled() && requestedHz >= 90')
+    change('PanelView','post(() -> keepScreenOn(on));', 'post(() -> { keepScreenOn(on); live.power(on); });')
+    change('PanelView','        trackScroll(e);', '        if (action == MotionEvent.ACTION_DOWN) live.touch(e);\n        trackScroll(e);')
+    change('MainActivity','resumed = true;', 'resumed = true;\n        if (panel != null) panel.live.foreground(!isInPictureInPictureMode());')
+    change('MainActivity','resumed = false;', 'resumed = false;\n        if (panel != null) panel.live.foreground(false);')
+    change('MainActivity','if (quickActions != null) quickActions.setActive(resumed && !small);','if (panel != null) panel.live.foreground(resumed && !small);\n        if (quickActions != null) quickActions.setActive(resumed && !small);')
     change('MainActivity','super.onResume();','''super.onResume();
-        if (panel != null) GuestRequests.resume(this);''')
+        if (panel != null) {
+            GuestRequests.resume(this);
+            FolderSync.resume(this);
+        }''')
     for hook in ('onPause','onDestroy'):
-        change('MainActivity',f'protected void {hook}() {{',f'protected void {hook}() {{\n        GuestRequests.pause(this);')
+        change('MainActivity',f'protected void {hook}() {{',f'protected void {hook}() {{\n        GuestRequests.pause(this);\n        FolderSync.pause(this);')
     change('MainActivity','private void openCameraLink() {','''private void openCameraLink() {
         if (!getSharedPreferences("panel", MODE_PRIVATE).getBoolean(CameraLink.ENABLED, true)) {
             if (camera != null) { camera.close(); camera = null; }
@@ -149,22 +172,53 @@ def overlay(app):
         }''')
     for cls in ('GuestQuickActions','SettingsActivity'):
         change(cls,'prefs.getBoolean(QuickButton.ENABLED, false)','prefs.getBoolean(QuickButton.ENABLED, true)')
-    change('GuestQuickActions','LinearLayout navigation = row(box);','''for (String item : new String[]{"AIOS Bridge", "Call or message", "Shared files", "Hardware"}) {
-            android.widget.Button action = new android.widget.Button(activity);
-            action.setText(item); action.setAllCaps(false); action.setMinHeight(dp(48));
+    change('GuestQuickActions','LinearLayout navigation = row(box);','''LinearLayout shortcuts = null;
+        int slot = 0;
+        for (String item : new String[]{"Phone", "Messages", "Apps", "Files", "Sync", "Device"}) {
+            if (slot % 2 == 0) shortcuts = row(box);
+            TextView action = new TextView(activity);
+            action.setGravity(Gravity.CENTER);
+            action.setText(item); action.setTextColor(ui.textPrimary); action.setTextSize(12);
+            action.setCompoundDrawablesWithIntrinsicBounds(null,
+                new Glyph(new int[]{2,11,5,4,1,12}[slot++], ui.textPrimary, dp(21)), null, null);
+            action.setCompoundDrawablePadding(dp(3));
+            action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4479b5ff),
+                background(17, 0x338f99a8, 0x20293442), null));
             action.setOnClickListener(v -> { close(); ConsoleActivity.fromPanel(activity, item); });
-            box.addView(action);
+            LinearLayout.LayoutParams tile = cell();
+            tile.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+            action.setMinHeight(dp(56)); action.setFocusable(true);
+            shortcuts.addView(action, tile);
         }
         LinearLayout navigation = row(box);''')
+    change('HomeReady','if (ready) share.start();','''if (ready) {
+            share.start();
+            Installer.ensureLink(panel.getContext());
+        }''')
     change('Installer','private static void installHelper(Context context, Device device) {','''static void installLink(Context context) {
-        installBundled(context, Device.PHONE, "assets/link/");
+        installBundled(context, Device.PHONE, "assets/link/", false);
+    }
+    static void ensureLink(Context context) {
+        if (Device.current(context) == Device.PHONE)
+            installBundled(context, Device.PHONE, "assets/link/", true);
     }
     private static void installHelper(Context context, Device device) {
-        installBundled(context, device, "assets/share/");
+        installBundled(context, device, "assets/share/", false);
     }
-    private static void installBundled(Context context, Device device, String prefix) {''')
+    private static void installBundled(Context context, Device device, String prefix, boolean automatic) {''')
+    # Installer's single worker serializes simultaneous HomeReady events. Record
+    # staging only, never infer successful guest installation from a queued job.
+    change('Installer','File entry = new File(inbox, InstallJobs.newId());','''android.content.SharedPreferences link =
+                      c.getSharedPreferences("link-stage", Context.MODE_PRIVATE);
+              if (automatic && (link.getInt("queued", 0) >= 2 || Kernel.ended()
+                      || !Kernel.hasFirmware(c) || !HomeReady.isSince(c, 0))) return;
+              File entry = new File(inbox, InstallJobs.newId());''')
+    change('Installer','if (GuestFiles.copy(c, "assets/share/", stage) < 2 || !stage.renameTo(entry))',
+           '''if (!inbox.getAbsoluteFile().equals(inbox.getCanonicalFile())
+                          || GuestFiles.copy(c, "assets/share/", stage) < 2 || !stage.renameTo(entry))''')
     change('Installer','GuestFiles.copy(c, "assets/share/", stage)', 'GuestFiles.copy(c, prefix, stage)')
     change('Installer','toast(c, c.getString(R.string.share_pending));',
-           'toast(c, prefix.equals("assets/link/") ? "AIOS Link queued. Check the iOS Home Screen." : c.getString(R.string.share_pending));')
+           '''if (prefix.equals("assets/link/")) link.edit().putInt("queued", 2).apply();
+                  if (!automatic) toast(c, prefix.equals("assets/link/") ? "AIOS Link queued. Check the iOS Home Screen." : c.getString(R.string.share_pending));''')
     shutil.copytree('src', java, dirs_exist_ok=True)
     shutil.copytree('res', app/'res', dirs_exist_ok=True)

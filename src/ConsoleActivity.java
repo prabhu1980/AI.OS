@@ -20,42 +20,78 @@ import java.util.Locale;
 
 /** Android entry and foreground review surface. The actual iOS screen is MainActivity. */
 public final class ConsoleActivity extends Activity {
-    private static final int HOME=0, BRIDGE=1, PHONE=2, DEVICE=3, FILES=4, APPS=5, HARDWARE=6, ABOUT=7;
-    private static final String[] TITLES={"AIOS","Bridge","Phone & messages","Device","Shared files","Apps","Hardware","About AIOS"};
+    private static final int HOME=0, SYNC=1, PHONE=2, DEVICE=3, FILES=4, APPS=5, HARDWARE=6, ABOUT=7, TEXT=8;
+    private static final String[] TITLES={"AIOS","Sync","Phone & messages","Device","Files","Apps","Hardware","About AIOS","Text actions"};
     private static final int MATCH=-1, WRAP=-2, BLUE=0xff2856d6;
     private static final String OPEN="dev.aios.mobile.OPEN";
     private int page, background, ink, dim, surface, accent, tint;
-    private boolean dark;
+    private boolean dark, welcome, autoStarted;
+    private int gutter;
+    private BootAnimation.Mark mark;
     private String draft="";
-    private LinearLayout content, navigation;
+    private LinearLayout content;
     private ScrollView scroll;
     private PhonePanel phone;
     private HardwarePanel hardware;
     private FilePanel files;
-    private TextView routes, resources, conditions, policy, result;
+    private TextView routes, resources, conditions, policy, result, developer, clipboard;
     private final BootDiagnostics diagnostics = new BootDiagnostics();
     private EditText editor;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable classify = this::suggest;
 
     static void fromPanel(MainActivity a,String item) {
-        open(a,item.equals("Call or message")?PHONE:item.equals("Shared files")?FILES:
-                item.equals("Hardware")?HARDWARE:BRIDGE,null,null);
-    }
-    static void openBridge(Context c,String text) { open(c,BRIDGE,text,null); }
-    static void request(MainActivity a,String action,String target,String body) {
-        switch(action) {
-            case "dial": case "sms": open(a,PHONE,body,target); break;
-            case "apps": open(a,APPS,null,null); break;
-            case "wifi": case "bluetooth": case "audio": open(a,DEVICE,null,null); break;
-            case "web": openBridge(a,target); break;
-            case "share": case "clipboard": openBridge(a,body); break;
+        switch(item) {
+            case "Phone": systemPhone(a,false); break;
+            case "Messages": systemPhone(a,true); break;
+            case "Files": open(a,FILES,null); break;
+            case "Apps": open(a,APPS,null); break;
+            case "Device": open(a,DEVICE,null); break;
+            default: open(a,SYNC,null);
         }
     }
-    private static void open(Context c,int page,String text,String phone) {
+    private static void systemPhone(Activity a,boolean sms) {
+        try {
+            Intent i=sms ? Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MESSAGING)
+                         : new Intent(Intent.ACTION_DIAL);
+            a.startActivity(i);
+        }catch(ActivityNotFoundException|SecurityException e){open(a,PHONE,null);}
+    }
+    static void openBridge(Context c,String text) {open(c,text==null?SYNC:TEXT,text);}
+    // Only the validated, focused guest mailbox invokes this entry point. Exported
+    // Android intents cannot trigger system actions, replace the clipboard or grant access.
+    static void request(MainActivity a,String action,String target,String body) {
+        if(!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed())return;
+        KeyguardManager lock=a.getSystemService(KeyguardManager.class);
+        if(lock==null||lock.isKeyguardLocked())return;
+        try {
+            switch(action) {
+                case "dial": case "sms": PhonePanel.openGuest(a,action,target,body); break;
+                case "apps": open(a,APPS,null); break;
+                case "wifi": Connections.wifi(a); break;
+                case "bluetooth": Connections.bluetooth(a); break;
+                case "audio": Connections.audio(a); break;
+                case "web":
+                    SmartActions.Suggestion link=SmartActions.suggest(target);
+                    if("web".equals(link.kind)&&target.equals(link.target))PhonePanel.dispatch(a,link);
+                    break;
+                case "share": a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT,body),"Share from iOS")); break;
+                case "clipboard":
+                    if(GuestClipboard.liveEnabled(a)){
+                        a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("AIOS",body));
+                        if(Build.VERSION.SDK_INT<33) Toast.makeText(a,"Copied to Android",Toast.LENGTH_SHORT).show();
+                    }else openBridge(a,body);
+                    break;
+            }
+        } catch(ActivityNotFoundException|SecurityException unavailable) {
+            Toast.makeText(a,"Android could not open that action.",Toast.LENGTH_SHORT).show();
+        }
+    }
+    private static void open(Context c,int page,String text) {
         Intent i=new Intent(c,ConsoleActivity.class).setAction(OPEN)
             .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("page",page).putExtra("text",text).putExtra("phone",phone);
+            .putExtra("page",page).putExtra("text",text);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
@@ -64,14 +100,20 @@ public final class ConsoleActivity extends Activity {
         dark=(getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         if (dark) setTheme(R.style.ConsoleDark);
         super.onCreate(state);
-        background=dark?0xff0a0d15:0xfff2f5fa;
+        // A verified, configured upgrade starts in the existing runtime. Avoid
+        // constructing the launcher or flashing it behind the guest.
+        if(state==null && direct(getIntent())) {
+            autoStarted=true;
+            launch();finish();return;
+        }
+        background=dark?0xff080b11:0xfff3f5f9;
         ink=dark?0xfff5f7ff:0xff10182c;
         dim=dark?0xffb4bfd5:0xff4e5c74;
-        surface=dark?0xff171c28:Color.WHITE;
+        surface=dark?0xff151a23:Color.WHITE;
         accent=dark?0xffa7c5ff:BLUE;
         tint=dark?0xff202f4b:0xffe6edff;
         getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(surface);
+        getWindow().setNavigationBarColor(background);
         if(!dark) getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         // Drafts are held in this task only. Never include them in Recents images.
@@ -82,17 +124,13 @@ public final class ConsoleActivity extends Activity {
         scroll.setFillViewport(true);
         FrameLayout center=new FrameLayout(this);
         content=column();
+        content.setClipToPadding(false);
         int width=getResources().getConfiguration().screenWidthDp;
-        int pad=dp(width<378?16:22);
-        content.setPadding(pad,dp(14),pad,dp(24));
+        gutter=dp(width<378?16:22);
+        content.setPadding(gutter,dp(14),gutter,dp(24));
         center.addView(content,new FrameLayout.LayoutParams(width>630?dp(630):MATCH,WRAP,Gravity.CENTER_HORIZONTAL));
         scroll.addView(center);
         root.addView(scroll,new LinearLayout.LayoutParams(MATCH,0,1));
-        navigation=new LinearLayout(this);
-        navigation.setGravity(Gravity.CENTER);
-        navigation.setPadding(dp(6),dp(6),dp(6),dp(6));
-        navigation.setBackgroundColor(surface);
-        root.addView(navigation,new LinearLayout.LayoutParams(MATCH,WRAP));
         setContentView(root);
         phone=new PhonePanel(this,dark);
         files=new FilePanel(this,dark);
@@ -105,6 +143,7 @@ public final class ConsoleActivity extends Activity {
         } else accept(getIntent());
     }
     @Override protected void onSaveInstanceState(Bundle b) {
+        if(autoStarted){super.onSaveInstanceState(b);return;}
         b.putInt("page",page); b.putString("draft",draft);
         b.putString("number",phone.number()); b.putString("message",phone.body());
         files.save(b);
@@ -112,7 +151,11 @@ public final class ConsoleActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if(!Intent.ACTION_MAIN.equals(i.getAction())) accept(i);
+        if(direct(i)) launch(); else if(!Intent.ACTION_MAIN.equals(i.getAction()))accept(i);
+    }
+    private boolean direct(Intent i){
+        return Intent.ACTION_MAIN.equals(i.getAction())&&prefs().getBoolean("direct",true)
+            && Kernel.hasFirmware(this)&&!Setup.needed(this)&&supported();
     }
     private void accept(Intent i) {
         try {
@@ -120,16 +163,9 @@ public final class ConsoleActivity extends Activity {
             if (OPEN.equals(action)) {
                 int dest=i.getIntExtra("page",HOME);
                 if(dest<0||dest>=TITLES.length) dest=HOME;
-                String text=i.getStringExtra("text"), recipient=i.getStringExtra("phone");
-                if(text!=null && text.length()>16384) throw new IllegalArgumentException();
-                if(dest==PHONE && recipient!=null) {
-                    String normalized=SmartActions.phone(recipient);
-                    if(normalized.isEmpty()) throw new IllegalArgumentException();
-                    render(PHONE);
-                    replace(!phone.body().isEmpty()||!phone.number().isEmpty(),
-                        () -> phone.fill(normalized,text==null?"":text));
-                } else if(dest==BRIDGE && text!=null) receive(text);
-                else render(dest);
+                String text=i.getStringExtra("text");
+                if(text!=null && text.length()>16384)throw new IllegalArgumentException();
+                if(dest==TEXT && text!=null)receive(text);else render(dest);
             } else if(Intent.ACTION_SEND.equals(action)||Intent.ACTION_SEND_MULTIPLE.equals(action)
                     ||Intent.ACTION_PROCESS_TEXT.equals(action)) {
                 String value=GuestRequests.incomingDraft(i);
@@ -137,18 +173,16 @@ public final class ConsoleActivity extends Activity {
                 else if(i.hasExtra(Intent.EXTRA_STREAM) || (i.getClipData()!=null &&
                         i.getClipData().getItemCount()>0 && i.getClipData().getItemAt(0).getUri()!=null)) {
                     render(FILES); files.accept(i);
-                } else { render(BRIDGE); notice("Share a file or up to 16 KiB of plain text."); }
+                } else { render(TEXT); notice("Share a file or up to 16 KiB of plain text."); }
             } else {
                 render(HOME);
-                if(Intent.ACTION_MAIN.equals(action) && Kernel.hasFirmware(this) && !Setup.needed(this)
-                    && prefs().getBoolean("direct",true) && supported()) launch();
             }
         } catch(RuntimeException invalid) {
             render(HOME); notice("Could not open that request. Try sharing the item again.");
         }
     }
     private void receive(String text) {
-        render(BRIDGE);
+        render(TEXT);
         replace(!draft.isEmpty()&&!text.equals(draft),()->{draft=text; editor.setText(text);});
     }
     private void replace(boolean ask,Runnable use) {
@@ -178,7 +212,8 @@ public final class ConsoleActivity extends Activity {
     @Override public void onBackPressed(){back();}
     private void back() {
         if(page==HOME) { finish();return; }
-        if(page==HARDWARE || page==ABOUT) render(DEVICE);
+        if(page==HARDWARE) render(DEVICE);
+        else if(page==TEXT) render(SYNC);
         else if(Kernel.started()&&!Kernel.ended()) launch();
         else render(HOME);
     }
@@ -190,10 +225,12 @@ public final class ConsoleActivity extends Activity {
         super.onRequestPermissionsResult(req,perms,results);
         if(hardware!=null) hardware.permission(req,results);
     }
-    @Override protected void onResume(){super.onResume();diagnostics.resume();refresh();}
-    @Override protected void onPause(){diagnostics.pause();if(hardware!=null)hardware.stop();super.onPause();}
-    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(autoStarted)return;diagnostics.resume();FolderSync.resume(this);refresh();}
+    @Override protected void onPause(){FolderSync.pause(this);if(!autoStarted)diagnostics.pause();if(hardware!=null)hardware.stop();super.onPause();}
+    @Override protected void onDestroy(){FolderSync.pause(this);handler.removeCallbacksAndMessages(null);super.onDestroy();}
     private void refresh() {
+        if(clipboard!=null)clipboard.setText(GuestClipboard.liveStatus(this));
+        if(developer!=null)developer.setText(DeveloperCheck.summary(this));
         if(routes!=null) routes.setText(Connections.summary(this));
         if(resources!=null) resources.setText(Performance.resources(this));
         if(policy!=null) policy.setText(Performance.summary(this));
@@ -204,38 +241,28 @@ public final class ConsoleActivity extends Activity {
         handler.removeCallbacks(classify);
         if(getCurrentFocus()!=null) getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(getCurrentFocus().getWindowToken(),0);
-        routes=resources=policy=conditions=result=null;
+        mark=null;developer=clipboard=routes=resources=policy=conditions=result=null;
         editor=null;
         page=dest;
         content.removeAllViews();
-        navigation.removeAllViews();
-        String[] tabs={"Home","Bridge","Phone","Device"};
-        for(int n=0;n<4;n++) {
-            final int id=n;
-            boolean selected=page==n||((page==HARDWARE||page==ABOUT)&&n==DEVICE)||((page==FILES||page==APPS)&&n==HOME);
-            TextView tab=label(tabs[n],13,selected?accent:dim,true);
-            tab.setCompoundDrawablesWithIntrinsicBounds(null,new Glyph(n,selected?accent:dim,dp(21)),null,null);
-            tab.setCompoundDrawablePadding(dp(3));
-            tab.setGravity(Gravity.CENTER);
-            tab.setMinHeight(dp(54));
-            tab.setBackground(ripple(selected?tint:surface,15));
-            tab.setSelected(selected);
-            tab.setOnClickListener(v->render(id));
-            tab.setFocusable(true);
-            navigation.addView(tab,new LinearLayout.LayoutParams(0,WRAP,1));
+        content.setPadding(gutter,dp(page==HOME?0:10),gutter,dp(22));
+        getWindow().setStatusBarColor(page==HOME?0xff050b1d:background);
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR|(page==HOME?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR));
+        if(page!=HOME) {
+            LinearLayout header=horizontal();
+            header.addView(icon(18,"Back",false,v->back()));
+            TextView title=label(TITLES[page],22,ink,true);
+            if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+            header.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
+            header.addView(icon(0,"Home",false,v->render(HOME)));
+            add(header,0);
+            if(Kernel.started()&&!Kernel.ended())add(button("Return to iOS",true,v->launch()),8);
         }
-        LinearLayout header=new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=label(TITLES[page],page==PHONE?24:28,ink,true);
-        if(Build.VERSION.SDK_INT>=28) title.setAccessibilityHeading(true);
-        header.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
-        TextView corner=button(page==HOME?"About":page>=FILES?"Back":Kernel.hasFirmware(this)?"Open iOS":"Setup",false,
-                v->{if(page==HOME) render(ABOUT);else if(page>=FILES)back();else launch();});
-        header.addView(corner);
-        add(header,0);
         switch(page) {
             case HOME: home(); break;
-            case BRIDGE: bridge(); break;
+            case SYNC: sync(); break;
+            case TEXT: textActions(); break;
             case PHONE: add(phone.view(),16); break;
             case FILES: add(files.view(),16); break;
             case APPS: add(new AppsPanel(this,dark).view(),16); break;
@@ -246,43 +273,108 @@ public final class ConsoleActivity extends Activity {
         }
         refresh();
         scroll.scrollTo(0,0);
+        if(!welcome&&mark!=null){welcome=true;mark.play();}
+        if(BootAnimation.enabled()&&page!=HOME){
+            content.setAlpha(.5f);content.animate().alpha(1).setDuration(150).start();
+        } else {content.animate().cancel();content.setAlpha(1);}
         if(Build.VERSION.SDK_INT>=28) scroll.setAccessibilityPaneTitle(TITLES[dest]);
+    }
+    private LinearLayout horizontal(){
+        LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+    }
+    private ImageButton icon(int kind,String name,boolean night,View.OnClickListener click){
+        ImageButton b=new ImageButton(this);
+        b.setImageDrawable(new Glyph(kind,night?Color.WHITE:ink,dp(23)));
+        b.setContentDescription(name);b.setTooltipText(name);
+        b.setBackground(ripple(night?0x20b6d0fe:Color.TRANSPARENT,24));
+        b.setMinimumWidth(dp(48));b.setMinimumHeight(dp(48));b.setOnClickListener(click);
+        return b;
+    }
+    private void shortcut(LinearLayout tray,int glyph,int color,String name,View.OnClickListener click){
+        LinearLayout tile=column();
+        tile.setGravity(Gravity.CENTER);tile.setContentDescription(name);
+        tile.setFocusable(true);tile.setBackground(ripple(Color.TRANSPARENT,19));
+        ImageView image=new ImageView(this);
+        image.setBackground(round(color,17));image.setImageDrawable(new Glyph(glyph,Color.WHITE,dp(25)));
+        image.setScaleType(ImageView.ScaleType.CENTER);
+        tile.addView(image,dp(51),dp(51));
+        TextView title=label(name,14,ink,true);title.setGravity(Gravity.CENTER);title.setPadding(0,dp(6),0,0);
+        tile.addView(title);tile.setOnClickListener(click);
+        tile.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo n){
+                super.onInitializeAccessibilityNodeInfo(v,n);n.setClassName(Button.class.getName());
+            }
+        });
+        tray.addView(tile,new LinearLayout.LayoutParams(0,WRAP,1));
     }
     private void home() {
         boolean arm=supported(), installed=Kernel.hasFirmware(this);
+        boolean ready=installed&&!Setup.needed(this);
         LinearLayout hero=column();
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xff182f61,0xff101934,0xff090e20});
-        gradient.setCornerRadius(dp(24)); hero.setBackground(gradient);
-        int p=dp(20); hero.setPadding(p,p,p,p);
-        LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout info=column();
-        info.addView(label("iPhone 14  /  ARM64",14,0xffc1d6ff,true));
-        TextView version=label("iOS "+Device.PHONE.version,28,Color.WHITE,true);
-        version.setPadding(0,dp(7),0,dp(6)); info.addView(version);
-        info.addView(label(!arm?"ARM64 phone required":installed?"Firmware installed":"Ready for setup checks",15,0xffdce6ff,false));
-        line.addView(info,new LinearLayout.LayoutParams(0,WRAP,1));
-        if(getResources().getConfiguration().fontScale<1.25f) {
-            ImageView mark=new ImageView(this);
-            mark.setImageResource(R.drawable.aios);
-            mark.setBackground(round(0xff060b1b,20));mark.setClipToOutline(true);
-            int side=dp(getResources().getConfiguration().screenWidthDp<390?70:84);
-            line.addView(mark,side,side);
-        }
+        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xff050b1d,0xff101f3a,0xff163768});
+        float r=dp(34);
+        gradient.setCornerRadii(new float[]{0,0,0,0,r,r,r,r});hero.setBackground(gradient);
+        hero.setPadding(gutter,dp(10),gutter,dp(22));
+        LinearLayout line=horizontal();
+        TextView name=label("AIOS",25,Color.WHITE,true);name.setLetterSpacing(.06f);
+        if(Build.VERSION.SDK_INT>=28)name.setAccessibilityHeading(true);
+        line.addView(name,new LinearLayout.LayoutParams(0,WRAP,1));
+        line.addView(icon(7,"About AIOS",true,v->render(ABOUT)));
+        View gap=new View(this);line.addView(gap,dp(10),1);
+        line.addView(icon(12,"Device",true,v->render(DEVICE)));
         hero.addView(line);
-        TextView go=button(!arm?"Check requirements":!installed?"Set up iOS":Kernel.started()&&!Kernel.ended()?"Return to iOS":"Start iOS",true,v->launch());
-        go.setTextColor(0xff152651);go.setBackground(ripple(Color.WHITE,16));
-        hero.addView(go,params(20)); add(hero,16);
-        section("Across systems");
-        row(BRIDGE,"Text bridge","Clipboard, AI actions and inbox",()->render(BRIDGE));
-        row(FILES,"Shared files","Photos, documents and contacts",()->render(FILES));
-        row(APPS,"Apps","Android shortcuts and iOS installs",()->render(APPS));
-        section("This device");
-        resources=label("",15,dim,false);add(resources,8);
-        if(!arm) add(label("You can explore the bridge and Android controls here. The iOS session needs supported hardware.",15,dim,false),10);
+        mark=new BootAnimation.Mark(this);
+        hero.addView(mark,new LinearLayout.LayoutParams(MATCH,dp(getResources().getConfiguration().screenHeightDp<700?108:144)));
+        TextView version=label("iOS "+Device.PHONE.version,28,Color.WHITE,true);
+        version.setGravity(Gravity.CENTER);hero.addView(version);
+        TextView detail=label("iPhone 14  ·  "+(!arm?"Requires ARM64":ready?"Installed":installed?"Finish setup":"ARM64"),15,0xffc5d7ee,false);
+        detail.setGravity(Gravity.CENTER);hero.addView(detail,params(3));
+        String action=!arm?"Check requirements":!installed?"Set up iOS":!ready?"Continue setup":
+            Kernel.started()&&!Kernel.ended()?"Return to iOS":"Open iOS";
+        TextView go=button(action,true,v->launch());
+        go.setTextColor(0xff14284b);go.setBackground(ripple(0xffeff6ff,18));
+        go.setCompoundDrawablesWithIntrinsicBounds(null,null,new Glyph(19,0xff14284b,dp(21)),null);
+        go.setPadding(dp(40),dp(9),dp(18),dp(9));
+        hero.addView(go,params(19));
+        LinearLayout.LayoutParams lp=params(0);lp.leftMargin=lp.rightMargin=-gutter;content.addView(hero,lp);
+        LinearLayout tray=horizontal();add(tray,24);
+        shortcut(tray,2,0xff008454,"Phone",v->systemPhone(this,false));
+        shortcut(tray,11,0xff1669d3,"Messages",v->systemPhone(this,true));
+        boolean wrap=getResources().getConfiguration().fontScale>1.12f||getResources().getConfiguration().screenWidthDp<356;
+        if(wrap){tray=horizontal();add(tray,12);}
+        shortcut(tray,5,0xff6749d1,"Apps",v->render(APPS));
+        shortcut(tray,4,0xff096f99,"Files",v->render(FILES));
+        section("Automatic sharing");
+        row(16,"Live clipboard",GuestClipboard.liveEnabled(this)?"On  ·  See connection status":"Set up once in both systems",()->render(SYNC));
+        row(4,"Folder sync",FolderSync.enabled(this)?"On  ·  "+FolderSync.current(this):"Choose a shared folder",()->render(FILES));
+        row(8,"Network & devices","Follow Android’s connection",()->render(DEVICE));
+        credit();
     }
-    private void bridge() {
-        add(label("Send text between Android and iOS. Only text you choose is shared.",16,dim,false),14);
+    private void credit(){
+        TextView stamp=label("",14,dim,false);stamp.setGravity(Gravity.CENTER);
+        Signature.apply(stamp);add(stamp,22);
+    }
+    private void sync(){
+        Switch live=new Switch(this);
+        live.setText("Live Clipboard");live.setTextSize(19);live.setTextColor(ink);
+        live.setChecked(GuestClipboard.liveEnabled(this));live.setMinHeight(dp(56));
+        live.setOnCheckedChangeListener((v,on)->{
+            GuestClipboard.setLiveEnabled(this,on);refresh();
+        });
+        add(live,18);
+        clipboard=label("",15,accent,true);add(clipboard,4);
+        add(label("Enable Live Clipboard in AIOS Link too. Copy plain text and return to Link within a minute. Android and iOS may ask for paste permission.",16,dim,false),10);
+        row(APPS,"AIOS Link","Reinstall the companion if needed",()->render(APPS));
+        row(FILES,"Folder sync",FolderSync.enabled(this)?FolderSync.current(this):"Choose a shared folder",()->render(FILES));
+        section("From Android");
+        add(label("AIOS uses your active network and media output. Language, appearance, text size and clock format follow Android changes at iOS startup.",16,dim,false),8);
+        row(12,"Device settings","Network, sound and performance",()->render(DEVICE));
+        section("More actions");
+        row(16,"Text actions","On-device suggestions and clipboard tools",()->render(TEXT));
+        row(PHONE,"Phone & messages","Draft with a contact or number",()->render(PHONE));
+    }
+    private void textActions(){
         editor=new EditText(this);
         editor.setTextColor(ink); editor.setHintTextColor(dim);editor.setTextSize(17);
         GradientDrawable field=round(surface,18);
@@ -379,12 +471,15 @@ public final class ConsoleActivity extends Activity {
         policy=label("",16,ink,true);add(policy,10);
         String mode=Performance.mode(this);
         row(3,"Profile  ·  "+Character.toUpperCase(mode.charAt(0))+mode.substring(1),"Change the next boot’s rendering demand",this::chooseMode);
+        developer=label("",15,dim,false);
+        row(12,"Developer options","Check process and display settings",()->DeveloperCheck.show(this));
+        add(developer,8);
         row(7,"Session diagnostics","Boot timing, frame rate and memory",()->diagnostics.show(this));
         section("Session");
         Switch direct=new Switch(this);direct.setText("Open iOS after setup");direct.setTextColor(ink);
         direct.setTextSize(16);direct.setMinHeight(dp(54));direct.setChecked(prefs().getBoolean("direct",true));
         direct.setOnCheckedChangeListener((v,on)->prefs().edit().putBoolean("direct",on).apply());add(direct,4);
-        row(BRIDGE,"Accessibility shortcut","Optional one-tap bridge. No screen or keystroke access.",()->
+        row(SYNC,"Accessibility shortcut","Open Sync without reading the screen",()->
             external(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         row(DEVICE,"Runtime settings","Display, gestures, installed system and logs",()->
             startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
@@ -401,7 +496,8 @@ public final class ConsoleActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     private void about() {
-        section("AIOS 0.1.0  ·  Experimental");
+        credit();
+        section("AIOS 0.2.0-alpha");
         add(label("Native iOS user space on ARM64 Android, using a compatibility kernel. This build has not been verified on a physical phone. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
         section("Built on iDroid");
         add(label("Credit for the native runtime, drivers, setup and original clipboard transport goes to tiann and the iDroid contributors. AIOS is an independent GPL fork.",16,ink,false),10);
@@ -409,6 +505,7 @@ public final class ConsoleActivity extends Activity {
         row(ABOUT,"iDroid v0.8","tiann and contributors",()->web("https://github.com/tiann/iDroid/tree/v0.8"));
         row(ABOUT,"Graphics","steelbrain and the reims-vgpu team",()->web("https://github.com/steelbrain/reims-vgpu"));
         row(ABOUT,"ASoftware iOS","Independent reference project",()->web("https://github.com/alpersamur3/asoft-ios-android"));
+        add(label("Android is a trademark of Google LLC. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",14,dim,false),16);
         row(ABOUT,"Apple software terms","Read before using any firmware",()->web("https://www.apple.com/legal/sla/"));
     }
     private void web(String url){external(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}

@@ -33,7 +33,7 @@ final class Performance {
         return info;
     }
 
-    private static int thermal(PowerManager power) {
+    static int thermal(PowerManager power) {
         if (Build.VERSION.SDK_INT < 29 || power == null) return -1;
         try {
             return power.getCurrentThermalStatus();
@@ -91,13 +91,16 @@ final class Performance {
         PowerManager power = c.getSystemService(PowerManager.class);
         String saver = power == null ? "unknown" : power.isPowerSaveMode() ? "on" : "off";
         String heat;
-        switch (thermal(power)) {
+        int status = thermal(power);
+        switch (status) {
             case PowerManager.THERMAL_STATUS_NONE: heat = "No thermal throttling"; break;
             case PowerManager.THERMAL_STATUS_LIGHT: heat = "Light thermal throttling"; break;
             case PowerManager.THERMAL_STATUS_MODERATE: heat = "Moderate thermal throttling"; break;
             case -1: heat = "Thermal status unavailable"; break;
             default: heat = "High heat, let the phone cool";
         }
-        return "Battery saver " + saver + " · " + heat;
+        int cap = ResourcePolicy.liveRate(mode(c), 120, status);
+        return "Battery saver " + saver + " · " + heat
+                + (cap == 120 ? "" : " · Display target ≤ " + cap + " Hz");
     }
 }

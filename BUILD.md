@@ -31,14 +31,17 @@ python tools/verify.py build/AIOS-arm64.apk
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose build/AIOS-arm64.apk
 ```
 
-Use the following only with a dedicated, unlocked English Android emulator named `AIOS_API36` and an unused test profile. Adjust the serial to your AVD. The UI test expects x86-64 with Android ARM translation support and stock system document pickers. It takes screenshots under `build/screens/` and exercises cancellation at the review step. Run the fixtures sequentially. Each installs and removes its own test package.
+Use the following only with a dedicated, unlocked English Android emulator named `AIOS_API36` and an unused test profile. Adjust the serial to your AVD. The UI test expects x86-64 with Android ARM translation support and stock system document pickers. It takes screenshots under `build/screens/` and checks the default Google dialer and Messages activities without placing calls or sending messages. Run the fixtures sequentially. The two fixtures install and remove their own test packages. Disable host clipboard sharing first. The clipboard fixture writes synthetic text and the file fixture grants temporary access to its own test folder.
 
 ```powershell
 $serial = "emulator-5582"
 & "$env:ANDROID_HOME\platform-tools\adb.exe" -s $serial install -r build/AIOS-arm64.apk
 python tests/console.py $serial
 python tests/android/run.py build/cache/source.tar $serial
-python tests/files/run.py $serial
+python tests/files/run.py $serial --sync
 ```
 
 The emulator can test Android behavior and simulated guest storage and pipes. It cannot verify native guest execution. See [the hardware checklist](STATUS.md) for the separate phone tests.
+
+
+To check a release upgrade offline, run `python tests/check_update.py path/to/old.apk build/AIOS-arm64.apk` with both SDK and JDK environment variables set. It verifies the APK signatures and compares package identity, version codes, native companion version and requested Android permissions. An emulator install and a populated physical guest are separate tests.

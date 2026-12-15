@@ -20,10 +20,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
-import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -51,7 +49,7 @@ final class AppsPanel {
     private final int surface, ink, muted, accent, tint;
     private final LinearLayout panel, results;
     private final TextView guestStatus, status;
-    private final Button link, helper, install, retry;
+    private final Button link, helper, install, retry, edit;
     private final EditText search;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable render = this::showResults;
@@ -59,7 +57,7 @@ final class AppsPanel {
     private final Set<String> pins;
     private final ArrayList<Entry> entries = new ArrayList<>();
     private volatile int generation, page;
-    private boolean loaded;
+    private boolean loaded, editing;
 
     private static final class Entry {
         final ComponentName component;
@@ -85,37 +83,61 @@ final class AppsPanel {
         prefs = a.getSharedPreferences("launcher", Context.MODE_PRIVATE);
         pins = new HashSet<>(prefs.getStringSet("pins", Collections.emptySet()));
         panel = column();
-        LinearLayout guest = section("iOS apps");
-        guestStatus = line(guest, "", false);
-        guestStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        link = button("Install AIOS Link", true, v -> install(0));
-        helper = button("Install clipboard helper", false, v -> install(1));
-        install = button("Install an iOS app", false, v -> install(2));
-        add(guest, link, 12);
-        add(guest, helper, 8);
-        add(guest, install, 8);
-        line(guest, "Choose a trusted, unencrypted IPA or TIPA you have permission to run.", false);
-
         LinearLayout androidApps = section("Android apps");
+        LinearLayout tools = new LinearLayout(a);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
         search = new EditText(a);
         search.setSingleLine(true);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         search.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         search.setSaveEnabled(false);
-        search.setHint("Search by app or package");
+        search.setHint("Search apps");
+        glyph(search, 15, muted);
         search.setTextSize(16);
         search.setTextColor(ink);
         search.setHintTextColor(muted);
         search.setMinHeight(dp(48));
         search.setBackgroundTintList(ColorStateList.valueOf(accent));
-        add(androidApps, search, 4);
-        status = line(androidApps, "Loading launcher apps…", false);
+        tools.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        retry = button("", false, v -> load());
+        retry.setContentDescription("Refresh Android apps");
+        retry.setTooltipText("Refresh Android apps");
+        retry.setMinWidth(dp(48));
+        retry.setMinimumWidth(dp(48));
+        retry.setPadding(dp(14), 0, dp(14), 0);
+        retry.setCompoundDrawablesWithIntrinsicBounds(new Glyph(1, accent, dp(20)), null, null, null);
+        LinearLayout.LayoutParams retryLayout = new LinearLayout.LayoutParams(dp(48), dp(48));
+        retryLayout.setMarginStart(dp(8));
+        tools.addView(retry, retryLayout);
+        add(androidApps, tools, 6);
+        LinearLayout summary = new LinearLayout(a);
+        summary.setGravity(Gravity.CENTER_VERTICAL);
+        status = new TextView(a);
+        status.setTextSize(14);
+        status.setTextColor(muted);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        summary.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        edit = button("Edit pins", false, v -> {
+            editing = !editing;
+            ((Button) v).setText(editing ? "Done" : "Edit pins");
+            showResults();
+        });
+        summary.addView(edit, new LinearLayout.LayoutParams(-2, -2));
+        add(androidApps, summary, 6);
         results = column();
         add(androidApps, results, 0);
-        retry = button("Refresh Android apps", false, v -> load());
-        add(androidApps, retry, 12);
+
+        LinearLayout guest = section("iOS apps");
+        guestStatus = line(guest, "", false);
+        guestStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        link = button("Install or update AIOS Link", true, v -> install(0));
+        helper = button("Manage clipboard helper", false, v -> install(1));
+        install = button("Install an iOS app", false, v -> install(2));
+        add(guest, link, 10);
+        add(guest, helper, 6);
+        add(guest, install, 6);
+        line(guest, "Use a trusted, unencrypted IPA or TIPA you have permission to run.", false);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -156,9 +178,12 @@ final class AppsPanel {
         link.setEnabled(ready);
         helper.setEnabled(ready);
         install.setEnabled(firmware);
-        guestStatus.setText(!firmware ? "Finish iPhone setup to install apps. Android apps are available below."
-                : !ready ? "Start iOS and wait for its Home Screen before installing the two helpers."
-                : "AIOS Link sends actions to Android for review. The clipboard helper transfers selected text.");
+        glyph(link, 1, ready ? Color.WHITE : muted);
+        glyph(helper, 16, ready ? accent : muted);
+        glyph(install, 14, firmware ? accent : muted);
+        guestStatus.setText(!firmware ? "Finish iPhone setup to install apps."
+                : !ready ? "Reach the iOS Home Screen to install or update helpers."
+                : "AIOS Link is included at startup. Reinstall it here if it’s missing.");
     }
 
     private void install(int action) {
@@ -177,6 +202,7 @@ final class AppsPanel {
         int request = ++generation;
         ++page;
         loaded = false;
+        edit.setEnabled(false);
         retry.setEnabled(false);
         entries.clear();
         results.removeAllViews();
@@ -212,6 +238,7 @@ final class AppsPanel {
                 if (request != generation) return;
                 entries.addAll(found);
                 loaded = true;
+                edit.setEnabled(!entries.isEmpty());
                 retry.setEnabled(true);
                 if (!ids.isEmpty() && pins.retainAll(ids)) savePins();
                 showResults();
@@ -236,24 +263,23 @@ final class AppsPanel {
                 : count == 0 ? "No matches. Try another name."
                 : count > LIMIT ? "Showing " + LIMIT + " of " + count
                 : count + (count == 1 ? " app" : " apps");
-        status.setText(summary + " · " + pins.size() + " of " + LIMIT + " pinned");
+        status.setText(editing ? "Tap to pin or unpin · " + pins.size() + "/" + LIMIT
+                : summary + " · " + pins.size() + " pinned");
     }
 
     private void addRow(Entry entry, boolean pinned, int snapshot) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        Button open = button(entry.name, false, v -> launch(entry));
-        open.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        open.setTextColor(ink);
-        String pkg = entry.component.getPackageName();
-        SpannableString title = new SpannableString(entry.name + "\n" + pkg);
-        title.setSpan(new RelativeSizeSpan(.85f), entry.name.length() + 1, title.length(), 0);
-        title.setSpan(new ForegroundColorSpan(muted), entry.name.length() + 1, title.length(), 0);
-        open.setText(title);
-        open.setContentDescription("Open " + entry.name + ", " + pkg);
-        open.setCompoundDrawablePadding(dp(8));
-        row.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
-        Button pin = button(pinned ? "Unpin" : "Pin", false, v -> {
+        int available = Math.min(630, activity.getResources().getConfiguration().screenWidthDp) - 72;
+        int cols = Math.max(1, Math.min(4, available / Math.round(70 * activity.getResources().getConfiguration().fontScale)));
+        int rows = results.getChildCount();
+        LinearLayout row = rows == 0 ? null : (LinearLayout) results.getChildAt(rows - 1);
+        if (row == null || row.getChildCount() >= cols) {
+            row = new LinearLayout(activity);
+            row.setWeightSum(cols);
+            add(results, row, 6);
+        }
+        String label = (pinned ? "★ " : "") + entry.name;
+        Button open = button(label, false, v -> {
+            if (!editing) { launch(entry); return; }
             if (!pins.remove(entry.id)) {
                 if (pins.size() >= LIMIT) {
                     status.setText("All eight pins are in use. Unpin an app first.");
@@ -264,14 +290,29 @@ final class AppsPanel {
             savePins();
             showResults();
         });
-        pin.setContentDescription((pinned ? "Unpin " : "Pin ") + entry.name);
-        LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-2, -2);
-        spacing.setMarginStart(dp(8));
-        row.addView(pin, spacing);
-        add(results, row, 8);
+        String pkg = entry.component.getPackageName();
+        String action = !editing ? "Open " : pinned ? "Unpin " : "Pin ";
+        open.setContentDescription(action + entry.name + ", " + pkg);
+        open.setTooltipText(entry.name + "\n" + pkg);
+        open.setGravity(Gravity.CENTER);
+        open.setTextSize(13);
+        open.setTextColor(pinned ? accent : ink);
+        open.setMinLines(2);
+        open.setMaxLines(2);
+        open.setEllipsize(TextUtils.TruncateAt.END);
+        open.setPadding(dp(2), dp(6), dp(2), dp(6));
+        open.setCompoundDrawablePadding(dp(5));
+        open.setCompoundDrawablesRelativeWithIntrinsicBounds(null, new Glyph(5, muted, dp(36)), null, null);
+        if (!pinned && !editing) {
+            open.setBackground(new RippleDrawable(ColorStateList.valueOf(0x222856d6), round(surface, 12), null));
+        }
+        LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(0, -2, 1);
+        spacing.setMarginStart(dp(2));
+        spacing.setMarginEnd(dp(2));
+        row.addView(open, spacing);
 
         PackageManager pm = activity.getPackageManager();
-        int size = dp(30);
+        int size = dp(36);
         WORKER.execute(() -> {
             if (snapshot != page) return;
             try {
@@ -279,7 +320,7 @@ final class AppsPanel {
                 ui.post(() -> {
                     if (snapshot != page || icon == null) return;
                     icon.setBounds(0, 0, size, size);
-                    open.setCompoundDrawablesRelative(icon, null, null, null);
+                    open.setCompoundDrawablesRelative(null, icon, null, null);
                 });
             } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
                 // Keep the labelled action if an icon is unavailable.
@@ -302,6 +343,11 @@ final class AppsPanel {
 
     private int dp(int value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }
 
+    private void glyph(TextView text, int kind, int color) {
+        text.setCompoundDrawablePadding(dp(8));
+        text.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(kind, color, dp(20)), null, null, null);
+    }
+
     private LinearLayout column() {
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -316,7 +362,7 @@ final class AppsPanel {
 
     private LinearLayout section(String title) {
         LinearLayout box = column();
-        box.setPadding(dp(16), dp(16), dp(16), dp(16));
+        box.setPadding(dp(14), dp(14), dp(14), dp(14));
         box.setBackground(round(surface, 20));
         line(box, title, true);
         add(panel, box, panel.getChildCount() == 0 ? 0 : 12);

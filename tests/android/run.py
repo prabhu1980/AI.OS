@@ -1,4 +1,6 @@
-"""Usage: python tests/android/run.py build/cache/source.tar emulator-5554 (disposable emulator only)."""
+"""Usage: python tests/android/run.py build/cache/source.tar emulator-5554 (or --compile-only).
+The live exchange fixture replaces the disposable emulator's test clipboard.
+"""
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +18,8 @@ def run(*cmd):
 def test(work):
     source = Path(sys.argv[1])
     serial = sys.argv[2]
-    if not serial.startswith("emulator-"):
+    compile_only = serial == "--compile-only"
+    if not compile_only and not serial.startswith("emulator-"):
         raise ValueError("Only run this fixture on a disposable emulator")
     root = Path(__file__).resolve().parents[2]
     sdk = Path(os.environ["ANDROID_HOME"])
@@ -26,7 +29,7 @@ def test(work):
     jar = sdk / "platforms/android-36/android.jar"
     adb = [sdk / ("platform-tools/adb" + ext), "-s", serial]
     package = "dev.aios.bridgefixture"
-    if ("package:" + package) in run(*adb, "shell", "pm", "list", "packages", package).splitlines():
+    if not compile_only and ("package:" + package) in run(*adb, "shell", "pm", "list", "packages", package).splitlines():
         raise ValueError("The fixture application is already installed")
     for sub in ["values", "xml"]:
         folder = work / "res" / sub
@@ -63,6 +66,9 @@ def test(work):
     run(jdk / ("java" + ext), "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", jar,
         "--min-api", "26", "--output", work, work / "code.jar")
     run(jdk / ("jar" + ext), "uf", apk, "-C", work, "classes.dex")
+    if compile_only:
+        print("Android bridge fixture compilation PASS")
+        return
     run(jdk / ("keytool" + ext), "-genkeypair", "-keystore", work / "fixture.ks", "-storepass", "android",
         "-keypass", "android", "-alias", "test", "-keyalg", "RSA", "-validity", "2", "-dname", "CN=Fixture")
     run(jdk / ("java" + ext), "-jar", bt / "lib/apksigner.jar", "sign", "--ks", work / "fixture.ks",
@@ -71,7 +77,7 @@ def test(work):
     try:
         run(*adb, "shell", "am", "start", "-W", "-n", package + "/dev.aios.mobile.MainActivity")
         report = ""
-        for step in range(12):
+        for step in range(22):
             time.sleep(1)
             report = run(*adb, "shell", "run-as", package, "cat", "files/report").strip()
             if report == "PASS":

@@ -41,14 +41,22 @@ def nodes():
         time.sleep(.5)
     raise RuntimeError('Could not read app window')
 
+def expect_system(package):
+    for _ in range(24):
+        focus=shell("dumpsys window | grep mCurrentFocus")
+        if package in focus:
+            print('System app opened',package,flush=True)
+            return
+        time.sleep(.4)
+    raise AssertionError(focus)
+
 def find(label, tap=False):
     for attempt in range(5):
         items = nodes()
         for node in sorted(items,key=lambda n:n['text'].lower()!=label.lower()):
-            if label in ('Pin','Unpin') and node['text']!=label: continue
-            if label.lower() not in node['text'].lower(): continue
+            if label.lower() not in (node['text']+' '+node['content-desc']).lower(): continue
             x,y,r,b = map(int,re.findall(r'\d+',node['bounds']))
-            if y>=bottom-8 and node['text'] not in ('Home','Bridge','Phone','Device'): continue
+            if b-y < 20 or y>=h-120: continue
             if tap: shell(f'input tap {(x+r)//2} {(y+b)//2}')
             return node
         if not tap or attempt==4: break
@@ -75,7 +83,17 @@ if __name__=='__main__':
     bottom=h-int(82*density/160)
     if mode in ('all','home'):
         reset()
+        time.sleep(1.8)
         snapshot('home')
+        find('Made in India with love')
+        button('Live clipboard')
+        button('Live Clipboard')
+        snapshot('sync')
+        reset()
+        button('Live clipboard')
+        assert find('Live Clipboard')['checked']=='true'
+        button('Live Clipboard')
+        back()
         button('Check requirements')
         find('Use the ARM64 build')
         back()
@@ -83,18 +101,18 @@ if __name__=='__main__':
         reset()
         start('-a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '+
               shlex.quote('Text +12025550142 Running late'))
-        snapshot('bridge')
+        snapshot('actions')
         button('Draft message')
         find('12025550142')
         find('Running late')
         snapshot('phone')
-        button('Open Messages')
-        find('Review text message')
-        snapshot('review')
-        back()
         button('Open dialer')
-        find('Review call')
-        back()
+        expect_system('com.google.android.dialer')
+        # Re-enter AIOS without interacting with any Android dial/send controls.
+        start('-a dev.aios.mobile.OPEN --ei page 2')
+        find('Running late')
+        button('Messages')
+        expect_system('com.google.android.apps.messaging')
     if mode in ('all','device'):
         reset()
         button('Device')
@@ -105,6 +123,10 @@ if __name__=='__main__':
         time.sleep(4.3)
         snapshot('motion')
         back()
+        button('Developer options')
+        find('Performance checks')
+        snapshot('developer')
+        back()
         button('Profile  ·')
         button('Responsive')
         find('Profile  ·  Responsive')
@@ -113,13 +135,16 @@ if __name__=='__main__':
         button('Adaptive')
     if mode in ('all','apps'):
         reset()
-        button('Android shortcuts')
+        button('Apps')
+        find('Edit pins')
         snapshot('apps')
-        button('Pin')
-        find('1 of 8 pinned')
-        button('Unpin')
-        find('0 of 8 pinned')
+        button('Edit pins')
+        choice=next(item['content-desc'] for item in nodes() if item['content-desc'].startswith('Pin '))
+        button(choice)
+        find('1/8')
+        button('Unpin '+choice[4:])
+        find('0/8')
         back()
-        button('Shared files')
+        button('Files')
         snapshot('files')
     print('PASS',mode)

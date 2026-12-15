@@ -23,6 +23,8 @@ final class GuestMailbox {
     static final String APPS = "root/private/var/mobile/Containers/Data/Application";
     static final String META = ".com.apple.mobile_container_manager.metadata.plist";
     static final String REQUEST = "AIOS-request.json", INBOX = "AIOS-inbox.txt";
+    static final String LIVE = ".aios-live";
+    static final long LIVE_AGE = 60_000;
     static final int MAX_BYTES = 16 * 1024;
     static final long MAX_AGE = 90_000;
     private static final Pattern UUID_NAME = Pattern.compile(
@@ -34,6 +36,62 @@ final class GuestMailbox {
 
     static boolean fresh(long modified, long now) {
         return modified > 0 && now - MAX_AGE <= modified && modified <= now + 2000;
+    }
+
+    // A marker contains one operation and one random ID. Plaintext stays in unnamed buffers
+    // inside the two named pipes, never in a regular file, saved preference or notification.
+    static final class LiveSignal {
+        final String id;
+        final char action;
+        final long modified;
+        LiveSignal(String value, long at) throws IOException {
+            if (value.length() != 37 || "IRS".indexOf(value.charAt(0)) < 0 || !uuid(value.substring(1)))
+                throw new IOException();
+            id = value.substring(1);
+            action = value.charAt(0);
+            modified = at;
+        }
+    }
+
+    static LiveSignal signal(Path home, Path docs) throws IOException {
+        if (!docs.getParent().getParent().equals(applications(home)) || !matches(docs.getParent())
+                || !docs.getFileName().toString().equals("Documents")
+                || !Files.isDirectory(docs, NOFOLLOW_LINKS)) throw new IOException();
+        Path source = docs.resolve(LIVE);
+        long modified = Files.getLastModifiedTime(source, NOFOLLOW_LINKS).toMillis();
+        return new LiveSignal(new String(read(source, 37), StandardCharsets.US_ASCII), modified);
+    }
+
+    static boolean newCopy(long stamp, long after, long now) {
+        return stamp > 0 && stamp > after && stamp <= now && stamp >= now - LIVE_AGE;
+    }
+
+    // Conservative extra checks, never a guarantee that unmarked data is public.
+    private static final Pattern PRIVATE = Pattern.compile(
+            "(?i)\\b(?:otp|pin|password|passcode|verification code|one[ -]time|token|cvv|secret|bearer|"
+            + "api[_ -]?key|private key|auth(?:orization)?)\\b|(?:\\p{Nd}[ -]?){12}"
+            + "|\\p{Nd}{4}|(?:^|[?&])(?:sig|key|code|access_token)="
+            + "|[A-Za-z0-9_+/=-]{28,}");
+
+    static boolean liveText(String text) {
+        return text != null && text.length() <= 4087 && !text.trim().isEmpty()
+                && text.indexOf('\0') < 0 && StandardCharsets.UTF_8.newEncoder().canEncode(text)
+                && text.getBytes(StandardCharsets.UTF_8).length <= 4087 && !PRIVATE.matcher(text).find()
+                && !resemblesPassword(text);
+    }
+
+    private static boolean resemblesPassword(String text) {
+        if (text.length() < 8 || text.startsWith("https://")) return false;
+        boolean digit = false, upper = false, lower = false, symbol = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c)) return false;
+            if (Character.isUpperCase(c)) upper = true;
+            else if (Character.isLowerCase(c)) lower = true;
+            else if (Character.isDigit(c)) digit = true;
+            else symbol = true;
+        }
+        return (upper || lower) && digit && ((upper && lower) || symbol);
     }
 
     /** Return the updated set or null if this request is a replay. The file never stores content. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.aios.mobile;
 
-/** Pure decision for iPhone boots. Inputs are bytes and Android thermal status codes. */
+/** Pure decisions for iPhone boot and foreground presentation. Inputs use Android thermal status codes. */
 final class ResourcePolicy {
     static final String ADAPTIVE = "adaptive", RESPONSIVE = "responsive", MANUAL = "manual";
     private static final long GIB = 1L << 30;
@@ -19,6 +19,17 @@ final class ResourcePolicy {
 
     static String normalize(String mode) {
         return MANUAL.equals(mode) || RESPONSIVE.equals(mode) ? mode : ADAPTIVE;
+    }
+
+    /** Upper bound on the existing Android layer/window request. Never raise the guest's rate. */
+    static int liveRate(String mode, int requested, int thermal) {
+        if (MANUAL.equals(mode) || requested <= 0 || thermal < MODERATE) return requested;
+        return Math.min(requested, thermal >= SEVERE ? 30 : 60);
+    }
+
+    /** The lower-latency path is opt-in. Unknown thermal conditions retain normal batching. */
+    static boolean lowLatency(String mode, boolean foreground, boolean saver, int thermal) {
+        return RESPONSIVE.equals(mode) && foreground && !saver && thermal >= 0 && thermal < MODERATE;
     }
 
     static ResourcePolicy decide(String mode, long total, long available, long threshold,

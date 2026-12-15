@@ -2,9 +2,13 @@
 package dev.aios.mobile;
 
 import android.app.Activity;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.PersistableBundle;
 import android.system.Os;
 import android.system.OsConstants;
 import android.widget.TextView;
@@ -99,6 +103,7 @@ public final class MainActivity extends Activity {
         publish(docs, request.replace(id, UUID.randomUUID().toString()));
         for (int i = 0; i < 30 && reviews < 2; i++) Thread.sleep(100);
         if (reviews != 2) throw new AssertionError();
+        live(docs);
         runOnUiThread(() -> GuestRequests.pause(this));
         Thread.sleep(200);
         publish(docs, request.replace(id, UUID.randomUUID().toString()));
@@ -139,6 +144,59 @@ public final class MainActivity extends Activity {
         }
         if (!message.equals(draft)) throw new AssertionError();
         Os.close(wake);
+        Os.close(in);
+        Os.close(out);
+    }
+
+    private void live(Path docs) throws Exception {
+        // The script refuses physical devices. Use a test emulator with host clipboard sharing off.
+        result("live opt-in");
+        ClipboardManager board = getSystemService(ClipboardManager.class);
+        if (GuestClipboard.liveEnabled(this) || board == null) throw new AssertionError();
+        FileDescriptor in = fifo(docs.resolve(".aios-clip-in"));
+        FileDescriptor out = fifo(docs.resolve(".aios-clip-out"));
+        Path signal = docs.resolve(GuestMailbox.LIVE);
+        write(signal, "I" + UUID.randomUUID());
+        runOnUiThread(() -> GuestClipboard.setLiveEnabled(this, true));
+        Thread.sleep(550);
+        ClipData privateClip = ClipData.newPlainText("fixture", "private fixture data");
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+        privateClip.getDescription().setExtras(extras);
+        runOnUiThread(() -> board.setPrimaryClip(privateClip));
+        Thread.sleep(550);
+        result("automatic Android to guest");
+        String plain = "Live handoff ✓";
+        runOnUiThread(() -> board.setPrimaryClip(ClipData.newPlainText("fixture", plain)));
+        byte[] packet = new byte[4096];
+        int n = Os.read(in, packet, 0, packet.length);
+        if (packet[0] != 'W' || !plain.equals(new String(packet, 9, n-9, StandardCharsets.UTF_8)))
+            throw new AssertionError();
+        packet[0] = 1;
+        Os.write(out, packet, 0, 9);
+        Thread.sleep(500);
+        result("automatic guest to Android");
+        String operation = "R" + UUID.randomUUID();
+        write(signal, operation);
+        n = Os.read(in, packet, 0, packet.length);
+        if (packet[0] != 'R' || n != 9) throw new AssertionError();
+        String incoming = "Live guest reply";
+        byte[] response = incoming.getBytes(StandardCharsets.UTF_8);
+        packet[0] = 1;
+        System.arraycopy(response, 0, packet, 9, response.length);
+        Os.write(out, packet, 0, 9 + response.length);
+        Thread.sleep(500);
+        if (!incoming.contentEquals(board.getPrimaryClip().getItemAt(0).getText())) throw new AssertionError();
+        write(signal, operation);
+        Thread.sleep(450);
+        runOnUiThread(() -> GuestClipboard.setLiveEnabled(this, false));
+        Thread.sleep(250);
+        runOnUiThread(() -> board.setPrimaryClip(ClipData.newPlainText("fixture", "Disconnected")));
+        Thread.sleep(350);
+        android.system.StructPollfd poll = new android.system.StructPollfd();
+        poll.fd = in;
+        poll.events = (short) OsConstants.POLLIN;
+        if (Os.poll(new android.system.StructPollfd[]{poll}, 50) != 0) throw new AssertionError();
         Os.close(in);
         Os.close(out);
     }

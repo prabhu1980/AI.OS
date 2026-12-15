@@ -3,6 +3,7 @@ package dev.aios.mobile;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -68,6 +69,25 @@ public final class SmartActions {
                 || (plus && digits.charAt(0) == '0')
                 || (possibleSecondNumber >= 0 && digits.length() - possibleSecondNumber >= 7)) return "";
         return (plus ? "+" : "") + digits;
+    }
+
+    /**
+     * A typed request from the guest. No natural-language interpretation or URI parsing.
+     * The caller can open only a dialer or composer, never place a call or send a text.
+     */
+    static Suggestion guestPhone(String action, String target, String body) {
+        boolean sms = "sms".equals(action);
+        if (!sms && !"dial".equals(action)) return null;
+        if (body == null || (!sms && !body.isEmpty()) || body.length() > 16384) return null;
+        String number = phone(target);
+        if (number.isEmpty()) return null;
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t') return null;
+        }
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(body)
+                || body.getBytes(StandardCharsets.UTF_8).length > 16384) return null;
+        return new Suggestion(action, number, body, sms ? "Open Messages" : "Open dialer");
     }
 
     private static boolean validDomain(String host) {

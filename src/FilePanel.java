@@ -2,6 +2,7 @@
 package dev.aios.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -36,15 +37,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** Shared documents use Android's temporary URI grants. Never request blanket storage access. */
 final class FilePanel {
-    private static final int PICK = 0x4101, EXPORT = 0x4102, MAX_PICK = 32;
+    private static final int PICK = 0x4101, EXPORT = 0x4102, TREE = 0x4103, MAX_PICK = 32;
     private static final int BLUE = 0xff2856d6;
     private static final String SETUP =
             "Start iOS and open Files. Create a folder in On My iPhone, then refresh here.";
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = FolderSync.IO;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Transfer last;
 
@@ -52,8 +52,8 @@ final class FilePanel {
     private final Context app;
     private final int ink, muted, accent, card;
     private final LinearLayout panel, documents;
-    private final Button choose, copy, cancel, refresh;
-    private final TextView status, contents;
+    private final Button choose, copy, cancel, refresh, sync;
+    private final TextView status, contents, syncInfo;
     private final ArrayList<Uri> pending = new ArrayList<>();
     private String exportName;
     private Transfer job;
@@ -68,28 +68,84 @@ final class FilePanel {
         accent = dark ? 0xffa7c5ff : BLUE;
         card = dark ? 0xff171c28 : Color.WHITE;
         panel = column();
+        LinearLayout automatic = section();
+        sync = button(automatic, "Set up folder sync", false, v -> configure());
+        sync.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(1, accent, dp(22)), null, null, null);
+        sync.setCompoundDrawablePadding(dp(8));
+        syncInfo = label(automatic, "", false);
         LinearLayout incoming = section();
-        label(incoming, "Android to iOS", true);
-        label(incoming, "Copy up to 32 files at a time, 512 MiB each. Existing files stay unchanged.", false);
+        heading(incoming, "Android to iOS", 3);
+        label(incoming, "Up to 32 files · 512 MiB each", false);
         status = label(incoming, "", false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         choose = button(incoming, "Choose Android files", true, v -> pick());
         copy = button(incoming, "Copy to iOS", true, v -> start(null));
         cancel = button(incoming, "Cancel", false, v -> cancel());
         LinearLayout outgoing = section();
-        label(outgoing, "iOS to Android", true);
-        label(outgoing, "In Files, move a document to On My iPhone → AIOS. Refresh and choose a file to save on Android.", false);
+        heading(outgoing, "iOS to Android", 4);
+        label(outgoing, "Files → On My iPhone → AIOS", false);
         contents = label(outgoing, "Checking the AIOS folder…", false);
         contents.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        refresh = button(outgoing, "Refresh folder", false, v -> reload());
+        refresh = button(outgoing, "Refresh folder", false, v -> {
+            if (FolderSync.enabled(app)) FolderSync.request();
+            reload();
+        });
         documents = column();
         outgoing.addView(documents);
         bind();
     }
 
     View view() {
+        FolderSync.observe(this);
         if (!loaded) reload();
         return panel;
+    }
+
+    private void heading(LinearLayout box, String title, int icon) {
+        TextView heading = label(box, title, true);
+        heading.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(icon, accent, dp(21)), null, null, null);
+        heading.setCompoundDrawablePadding(dp(8));
+    }
+
+    void syncStatus(String summary, boolean received) {
+        if (activity.isDestroyed() || activity.isFinishing()) return;
+        boolean enabled = FolderSync.enabled(app);
+        sync.setText(enabled ? "Disconnect folder" : "Set up folder sync");
+        syncInfo.setText(enabled ? "Sync on · " + FolderSync.current(app) +
+                (summary.isEmpty() ? "" : "\n" + summary)
+                : summary.isEmpty() ? "Choose an empty Android folder or one named AIOS." : summary);
+        if (received && !busy()) reload();
+    }
+
+    private void configure() {
+        if (FolderSync.enabled(app)) {
+            FolderSync.disable(app);
+            return;
+        }
+        launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), TREE);
+    }
+
+    private void confirmSync(Uri selection) {
+        String path;
+        try {
+            path = FolderSync.label(selection);
+        } catch (IllegalArgumentException invalid) {
+            syncInfo.setText("Select a local Android folder, separate from your other files.");
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle("Turn on two-way sync?")
+                .setMessage("Android → " + path + "\nFiles → On My iPhone → AIOS\n\n"
+                        + "While AIOS is open, files in these two folders copy both ways, including existing files. "
+                        + "Only use dedicated folders. Subfolders and hidden files stay private.\n\n"
+                        + "Edits create new versions. Existing names stay separate. Deletions stay local. "
+                        + "Disconnect at any time to stop syncing and release access.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Enable sync", (dialog, which) -> {
+                    try { FolderSync.enable(app, selection); }
+                    catch (RuntimeException lost) { syncInfo.setText("Choose the folder again and allow access."); }
+                }).show();
     }
 
     void save(Bundle out) {
@@ -137,6 +193,10 @@ final class FilePanel {
     }
 
     boolean picked(int request, int result, Intent data) {
+        if (request == TREE) {
+            if (result == Activity.RESULT_OK && data != null) confirmSync(data.getData());
+            return true;
+        }
         if (request != PICK && request != EXPORT) return false;
         if (result != Activity.RESULT_OK || data == null) {
             exportName = null;

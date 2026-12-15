@@ -7,9 +7,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.PersistableBundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -24,10 +27,11 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.Arrays;
 
-/** Only an explicit user action starts a request. The helper's protocol fits in one PIPE_BUF write. */
+/** Manual requests use the installed helper. Live requests require both opt-ins and an active Link. */
 final class GuestClipboard {
     private static final int HEADER = 9, LIMIT = 4096;
     private static final int TOO_LONG = -1, OPENING = -2, EMPTY = -3;
@@ -35,6 +39,9 @@ final class GuestClipboard {
 
     // A request lives in memory and is never passed as an externally accepted intent.
     private static Request active;
+    private static Request automatic;
+    private static String latest;
+    private static final String ORIGIN = "dev.aios.mobile.fromGuest";
     private enum Direction { TO_IOS, TO_DRAFT, TO_ANDROID }
 
     private static final class Request implements ViewTreeObserver.OnWindowFocusChangeListener {
@@ -53,6 +60,155 @@ final class GuestClipboard {
             // Never reveal a late response after switching apps. A sent packet cannot be recalled.
             if (!focused) cancelled = true;
         }
+    }
+
+    private static SharedPreferences preferences(Context c) {
+        return c.getSharedPreferences("live-clipboard", Context.MODE_PRIVATE);
+    }
+
+    static boolean liveEnabled(Context c) {
+        return preferences(c).getBoolean("enabled", false);
+    }
+
+    static void setLiveEnabled(Context c, boolean enabled) {
+        livePause();
+        latest = null;
+        long now = System.currentTimeMillis();
+        preferences(c).edit().clear().putBoolean("enabled", enabled)
+                .putLong("since", now).putLong("android", now).apply();
+        GuestRequests.liveChanged();
+    }
+
+    static String liveStatus(Context c) {
+        if (!liveEnabled(c)) return "Off · Manual transfers only";
+        return latest != null ? latest : "Open or update AIOS Link in iOS and turn on Live Clipboard there.";
+    }
+
+    static void livePause() {
+        if (automatic != null) automatic.cancelled = true;
+    }
+
+    private static boolean permitted(MainActivity a) {
+        return !a.isDestroyed() && !a.isFinishing() && a.hasWindowFocus()
+                && liveEnabled(a) && ready(a);
+    }
+
+    private static boolean sensitive(ClipDescription description) {
+        PersistableBundle extras = description == null ? null : description.getExtras();
+        return extras != null && extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false);
+    }
+
+    private static boolean fromGuest(ClipDescription description) {
+        PersistableBundle extras = description == null ? null : description.getExtras();
+        return extras != null && extras.getBoolean(ORIGIN, false);
+    }
+
+    private static long stamp(ClipDescription description) {
+        return description == null ? 0 : description.getTimestamp();
+    }
+
+    // Called only on the focused panel's main thread. Compare metadata first, so unrelated
+    // focus changes and clipboard classification callbacks never read the same text twice.
+    static void synchronize(MainActivity a, Path docs, GuestMailbox.LiveSignal signal) {
+        if (!permitted(a) || active != null || automatic != null) return;
+        ClipboardManager manager = a.getSystemService(ClipboardManager.class);
+        if (manager == null) return;
+        SharedPreferences prefs = preferences(a);
+        long now = System.currentTimeMillis();
+        long since = prefs.getLong("since", now);
+        boolean unseen = !signal.id.equals(prefs.getString("marker", ""));
+        if (unseen) prefs.edit().putString("marker", signal.id).apply();
+        if (unseen && signal.action == 'I') {
+            prefs.edit().putLong("android", Math.max(now, since)).apply();
+            latest = "Both sides enabled. Copy new plain text to sync.";
+            return;
+        }
+        String text = "";
+        long androidStamp;
+        try {
+            ClipDescription description = manager.getPrimaryClipDescription();
+            androidStamp = stamp(description);
+            boolean incoming = unseen && signal.action == 'R'
+                    && GuestMailbox.newCopy(signal.modified, since, now);
+            boolean outgoing = GuestMailbox.newCopy(androidStamp, prefs.getLong("android", now), now)
+                    && !fromGuest(description);
+            if (outgoing) prefs.edit().putLong("android", androidStamp).apply();
+            if (!incoming && !outgoing) return;
+            if (sensitive(description)) {
+                latest = "Private clipboard skipped.";
+                return;
+            }
+            if (incoming && outgoing) {
+                latest = "Both clipboards changed. Choose a manual direction.";
+                return;
+            }
+            if (outgoing) {
+                if (description == null || !description.hasMimeType("text/plain")) return;
+                ClipData clip = manager.getPrimaryClip();
+                if (clip == null || clip.getItemCount() != 1 || clip.getItemAt(0).getText() == null
+                        || clip.getItemAt(0).getUri() != null || clip.getItemAt(0).getIntent() != null
+                        || sensitive(clip.getDescription()) || fromGuest(clip.getDescription())
+                        || stamp(clip.getDescription()) != androidStamp) return;
+                text = clip.getItemAt(0).getText().toString();
+                if (!GuestMailbox.liveText(text)) {
+                    latest = "Text skipped. Use manual transfer for private or long clips.";
+                    return;
+                }
+            }
+        } catch (RuntimeException denied) {
+            latest = "Clipboard access unavailable. Use manual transfer.";
+            return;
+        }
+        Request job = new Request(text.isEmpty() ? Direction.TO_ANDROID : Direction.TO_IOS, text);
+        automatic = job;
+        new Thread(() -> {
+            byte[] reply = new byte[LIMIT];
+            int count;
+            try {
+                Path home = Device.PHONE.home(a).toPath();
+                // No automatic assistant launches, wake bytes or durable clipboard files.
+                count = !job.cancelled && GuestMailbox.signal(home, docs).id.equals(signal.id)
+                        ? exchange(docs.toFile(), job, reply, ".aios-clip-") : 0;
+            } catch (IOException | ErrnoException | RuntimeException unavailable) {
+                count = 0;
+            }
+            final int received = count;
+            ui.post(() -> {
+                automatic = null;
+                try {
+                    if (!job.cancelled && permitted(a)) {
+                        if (received < HEADER) {
+                            latest = "Open AIOS Link and allow paste, or use manual transfer.";
+                        } else if (job.direction == Direction.TO_IOS) {
+                            latest = "Last sync · Android to iOS";
+                        } else {
+                            ClipDescription before = manager.getPrimaryClipDescription();
+                            if (stamp(before) != androidStamp || sensitive(before)) {
+                                latest = "Android changed. Kept your newer clipboard.";
+                                return;
+                            }
+                            String value = StandardCharsets.UTF_8.newDecoder()
+                                    .decode(ByteBuffer.wrap(reply, HEADER, received - HEADER)).toString();
+                            if (!GuestMailbox.liveText(value)) {
+                                latest = "Text skipped. Use manual transfer for private or long clips.";
+                                return;
+                            }
+                            ClipData clip = ClipData.newPlainText("AIOS", value);
+                            PersistableBundle extras = new PersistableBundle();
+                            extras.putBoolean(ORIGIN, true);
+                            clip.getDescription().setExtras(extras);
+                            manager.setPrimaryClip(clip);
+                            latest = "Last sync · iOS to Android";
+                        }
+                    }
+                } catch (IOException | RuntimeException unavailable) {
+                    latest = "Clipboard unavailable. Use manual transfer.";
+                } finally {
+                    Arrays.fill(reply, (byte) 0);
+                    GuestRequests.liveFinished();
+                }
+            });
+        }, "AIOS live clipboard").start();
     }
 
     static void menu(Activity a) {
@@ -108,6 +264,7 @@ final class GuestClipboard {
     }
 
     private static void begin(Activity a, Direction direction, String text) {
+        livePause();
         if (active != null) { notice(a, R.string.bridge_busy); return; }
         if (!ready(a)) { notice(a, R.string.bridge_start_first); return; }
         Request request = new Request(direction, text);
@@ -217,7 +374,7 @@ final class GuestClipboard {
             File dir = InstallJobs.clipboardCache(apps, selected);
             if (dir == null || !new File(dir, "idroid-clip-in").exists()) continue;
             try {
-                int n = exchange(dir, request, reply);
+                int n = exchange(dir, request, reply, "idroid-clip-");
                 // Status 3 guarantees that pasteboard access has not started yet.
                 if (n != OPENING) return n;
             } catch (ErrnoException e) {
@@ -240,15 +397,15 @@ final class GuestClipboard {
         }
     }
 
-    private static int exchange(File dir, Request request, byte[] reply) throws IOException, ErrnoException {
+    private static int exchange(File dir, Request request, byte[] reply, String prefix) throws IOException, ErrnoException {
         byte[] bytes = request.text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > LIMIT - HEADER) return TOO_LONG;
         long token = new SecureRandom().nextLong();
         byte[] packet = ByteBuffer.allocate(HEADER + bytes.length)
                 .put((byte)(bytes.length == 0 ? 'R' : 'W')).putLong(token).put(bytes).array();
-        FileDescriptor input = pipe(dir, "idroid-clip-out", OsConstants.O_RDONLY);
+        FileDescriptor input = pipe(dir, prefix + "out", OsConstants.O_RDONLY);
         try {
-            FileDescriptor output = pipe(dir, "idroid-clip-in", OsConstants.O_WRONLY);
+            FileDescriptor output = pipe(dir, prefix + "in", OsConstants.O_WRONLY);
             try {
                 if (request.cancelled || Os.write(output, packet, 0, packet.length) != packet.length) return 0;
             } finally { Os.close(output); }

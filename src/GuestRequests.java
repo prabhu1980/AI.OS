@@ -2,6 +2,7 @@
 package dev.aios.mobile;
 
 import android.content.Context;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.FileObserver;
@@ -31,6 +32,8 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
     private FileObserver appsWatch, docsWatch;
     private Path documents;
     private int attempt;
+    private ClipboardManager clipboard;
+    private final ClipboardManager.OnPrimaryClipChangedListener copied = this::checkClipboard;
 
     /** Android selection/share actions produce a draft only. Do not dereference URIs or retain spans. */
     static String incomingDraft(Intent source) {
@@ -61,6 +64,14 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         current = null;
     }
 
+    static void liveChanged() {
+        if (current != null) current.listen();
+    }
+
+    static void liveFinished() {
+        if (current != null) current.checkClipboard();
+    }
+
     /** Run on a worker. Success means staged in the guest inbox, not read or pasted. */
     static boolean deliver(Context c, String text) {
         if (Device.current(c) != Device.PHONE) return false;
@@ -79,11 +90,28 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         focus.addOnWindowFocusChangeListener(this);
         thread.start();
         worker = new Handler(thread.getLooper());
+        listen();
         worker.post(this::discover);
+    }
+
+    private void listen() {
+        try {
+            if (clipboard != null) clipboard.removePrimaryClipChangedListener(copied);
+            clipboard = null;
+            if (!closed && GuestClipboard.liveEnabled(panel)) {
+                clipboard = panel.getSystemService(ClipboardManager.class);
+                if (clipboard != null) clipboard.addPrimaryClipChangedListener(copied);
+                checkClipboard();
+            }
+        } catch (SecurityException unavailable) {
+            clipboard = null;
+        }
     }
 
     private void close() {
         closed = true;
+        listen();
+        GuestClipboard.livePause();
         if (focus.isAlive()) focus.removeOnWindowFocusChangeListener(this);
         worker.removeCallbacksAndMessages(null);
         worker.post(() -> {
@@ -94,10 +122,33 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
+        if (!focused) GuestClipboard.livePause();
         if (focused && !closed) worker.post(() -> {
-            if (documents != null) read();
+            if (documents != null) { read(); checkClipboard(); }
             else rediscover();
         });
+    }
+
+    private void checkClipboard() {
+        if (closed || !GuestClipboard.liveEnabled(panel)) return;
+        worker.removeCallbacks(clipboardEvent);
+        worker.postDelayed(clipboardEvent, 120);
+    }
+
+    // A notification wakes a short exchange. Never start a guest app or poll pasteboards.
+    private final Runnable clipboardEvent = this::clipboardEvent;
+
+    private void clipboardEvent() {
+        Path docs = documents;
+        if (closed || docs == null) return;
+        try {
+            GuestMailbox.LiveSignal signal = GuestMailbox.signal(home, docs);
+            panel.runOnUiThread(() -> {
+                if (!closed && current == this) GuestClipboard.synchronize(panel, docs, signal);
+            });
+        } catch (IOException | RuntimeException inactive) {
+            // Link removes its marker while inactive. There is no transfer to retry.
+        }
     }
 
     private final Runnable retry = this::discover;
@@ -117,6 +168,8 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
                 } else if (!appDirectory && GuestMailbox.REQUEST.equals(name)) {
                     worker.removeCallbacks(arrival);
                     worker.postDelayed(arrival, 80);
+                } else if (!appDirectory && GuestMailbox.LIVE.equals(name)) {
+                    checkClipboard();
                 }
             }
         };
@@ -142,6 +195,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
             documents = GuestMailbox.documents(home);
             docsWatch = watch(documents, false);
             read();
+            checkClipboard();
         } catch (IOException | RuntimeException absent) {
             // Registration populates the container after creation. Stop polling after 63 seconds.
             if (!closed && attempt < 6) worker.postDelayed(retry, 1000L << attempt++);

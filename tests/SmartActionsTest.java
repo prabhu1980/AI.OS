@@ -73,6 +73,7 @@ public final class SmartActionsTest {
     }
 
     public static void main(String[] args) {
+        checkGuestPhone();
         int correct = 0;
         for (String[] example : REGRESSION) {
             check(example[0].equals(SmartActions.suggest(example[1]).kind), "Regression: " + example[1]);
@@ -128,5 +129,35 @@ public final class SmartActionsTest {
         verify(oversize, "share", "", oversize);
         check(SmartActions.phone(oversize).isEmpty(), "Reject oversized number");
         System.out.println("Action extraction and safety boundaries passed.");
+    }
+
+    private static void checkGuestPhone() {
+        String body = "Don't call. Meet at 8?\nTo: +12025550199 &body=hello \ud83d\udc4b";
+        SmartActions.Suggestion sms = SmartActions.guestPhone("sms", "+1 (202) 555-0178", body);
+        check(sms != null && sms.kind.equals("sms") && sms.target.equals("+12025550178")
+                && body.equals(sms.body), "Guest SMS must preserve the exact draft as data.");
+        SmartActions.Suggestion dial = SmartActions.guestPhone("dial", "202 555 0178", "");
+        check(dial != null && dial.kind.equals("dial") && dial.target.equals("2025550178")
+                && dial.body.isEmpty(), "Guest dialer target");
+        for (String invalid : new String[]{null, "", "911", "12345", "*#06#", "**21*2025550178#",
+                "tel:2025550178", "smsto:2025550178", "2025550178?body=other", "2025550178;123",
+                "2025550178,123", "2025550178\n", "2025550178%23", "2025550178\u202e",
+                "+12025550178 +12025550179", "1234567890123456"}) {
+            check(SmartActions.guestPhone("dial", invalid, "") == null, "Reject unsafe dialer target.");
+            check(SmartActions.guestPhone("sms", invalid, body) == null, "Reject unsafe SMS target.");
+        }
+        for (String invalid : new String[]{null, "", "SMS", "call", "ACTION_CALL", "send", "web", "dial "}) {
+            check(SmartActions.guestPhone(invalid, "2025550178", "") == null, "Reject unsupported action.");
+        }
+        check(SmartActions.guestPhone("dial", "2025550178", body) == null, "No extra dialer data.");
+        for (String invalid : new String[]{null, "bad\0text", "bad\ud83d", "\u001bphone"}) {
+            check(SmartActions.guestPhone("sms", "2025550178", invalid) == null, "Invalid message data.");
+        }
+        char[] huge = new char[8193];
+        Arrays.fill(huge, '\u00e9');
+        check(SmartActions.guestPhone("sms", "2025550178", new String(huge)) == null, "SMS byte limit");
+        check(SmartActions.guestPhone("sms", "2025550178", new String(huge, 0, 8192)) != null,
+                "SMS exact UTF-8 limit");
+        System.out.println("Guest dialer and SMS request boundaries passed.");
     }
 }

@@ -47,6 +47,18 @@ public final class GuestMailboxTest {
         check(!GuestMailbox.valid(id, "clipboard", "", ""));
         check(!GuestMailbox.valid(id, "share", "", "\ud800"));
         check(!GuestMailbox.valid(id, "send", "2025550148", ""));
+        check(GuestMailbox.newCopy(72_000, 71_000, 80_000));
+        check(!GuestMailbox.newCopy(72_000, 72_000, 80_000));
+        check(!GuestMailbox.newCopy(71_000, 72_000, 80_000));
+        check(!GuestMailbox.newCopy(82_000, 72_000, 80_000));
+        check(!GuestMailbox.newCopy(1_000, 0, 62_000));
+        check(GuestMailbox.liveText("Meeting at noon ✓"));
+        check(GuestMailbox.liveText("নমস্কার · 你好"));
+        for (String unsafe : new String[]{null, "", "  ", "a\0b", "\ud800", "123456", "1234 5678 9012 3456",
+                "OTP: 999", "Api-key abc", "Bearer test", "password = let me in", "XsYc3vAm!",
+                new String(new char[4087]).replace('\0', '1'),
+                "https://example.org/?token=abcdef", new String(new char[1400]).replace('\0', '界')})
+            check(!GuestMailbox.liveText(unsafe));
 
         Path home = Files.createTempDirectory("aios-mailbox-");
         try {
@@ -60,6 +72,14 @@ public final class GuestMailboxTest {
             write(metadata, "<string>dev.aios.link</string>");
             check(GuestMailbox.documents(home).equals(docs));
             write(metadata, "bplist00]dev.aios.link");
+            Path live = docs.resolve(GuestMailbox.LIVE);
+            write(live, "R"+id);
+            GuestMailbox.LiveSignal signal = GuestMailbox.signal(home, docs);
+            check(signal.action == 'R' && id.equals(signal.id));
+            write(live, "Z"+id);
+            reject(() -> GuestMailbox.signal(home, docs));
+            write(live, "S"+id+"suffix");
+            reject(() -> GuestMailbox.signal(home, docs));
             String draft = "Quick ✓ · 你好";
             GuestMailbox.deliver(home, "replace me");
             GuestMailbox.deliver(home, draft);

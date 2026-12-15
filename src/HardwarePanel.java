@@ -81,12 +81,13 @@ final class HardwarePanel {
         camera.setTypeface(Typeface.DEFAULT_BOLD);
         camera.setMinHeight(dp(48));
         camera.setSwitchPadding(dp(12));
+        glyph(camera, 6, false);
         add(capture, camera, 0);
         access = line(capture, "", false, 4);
         access.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        lenses = line(capture, "Checking compatible lenses…", false, 12);
-        allow = button(capture, "Allow camera access", false, v -> requestCamera());
-        settings = button(capture, "Android app settings", false, v -> openSettings());
+        lenses = line(capture, "Checking lenses…", false, 8);
+        allow = button(capture, "Allow camera", 6, false, v -> requestCamera());
+        settings = button(capture, "App settings", 12, false, v -> openSettings());
         camera.setOnCheckedChangeListener((v, checked) -> {
             if (refreshing) return;
             prefs.edit().putBoolean(CameraLink.ENABLED, checked).apply();
@@ -95,7 +96,7 @@ final class HardwarePanel {
         });
 
         LinearLayout motion = section();
-        line(motion, "Motion sensors", true, 0);
+        glyph(line(motion, "Motion sensors", true, 0), 3, false);
         manager = a.getSystemService(SensorManager.class);
         rotationSource = new RotationSource(manager, ui);
         // Match MotionSensors' source preference. This test never touches the active panel link.
@@ -106,25 +107,25 @@ final class HardwarePanel {
         sensors[MotionSensors.DEVICE_MOTION - 1] = find(Sensor.TYPE_GAME_ROTATION_VECTOR,
                 Sensor.TYPE_ROTATION_VECTOR);
         for (int i = 0; i < rows.length; i++) {
-            rows[i] = line(motion, "", false, 8);
+            rows[i] = line(motion, "", false, 5);
             row(i, sensors[i] == null ? "Unavailable" : "Available");
         }
-        reading = line(motion, "Check one Android reading per sensor. Nothing is saved.", false, 12);
+        reading = line(motion, "One reading per sensor. Nothing is saved.", false, 8);
         reading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        test = button(motion, "Test motion sensors", true, v -> {
+        test = button(motion, "Test motion sensors", 1, true, v -> {
             if (listener == null) sample();
             else finish("Cancelled");
         });
 
         LinearLayout device = section();
-        line(device, "Battery and touch", true, 0);
+        glyph(line(device, "Battery and touch", true, 0), 3, false);
         power = line(device, "", false, 8);
         haptic = line(device, "", false, 8);
         haptic.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Vibrator vibrator = a.getSystemService(Vibrator.class);
         if (vibrator != null && vibrator.hasVibrator()) {
             haptic.setText("Vibration motor detected");
-            button(device, "Test haptic feedback", false, v -> haptic.setText(
+            button(device, "Test haptics", 3, false, v -> haptic.setText(
                     v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                             ? "Tap requested. Check whether you felt it."
                             : "No response. Check Android touch feedback settings."));
@@ -193,13 +194,13 @@ final class HardwarePanel {
         boolean needed = enabled && !permitted;
         if (permitted) denied = false;
         String status = !enabled ? "Off for the next iOS boot."
-                : permitted ? "Android permission granted. Restart iOS after changing this switch."
-                : denied ? "Access denied. Retry or allow Camera in Android settings."
-                : "Allow Android camera access for iOS apps to use it in the foreground.";
+                : permitted ? "Access granted. Restart iOS after changing this switch."
+                : denied ? "Access denied. Retry or allow Camera in settings."
+                : "Allow access for foreground iOS apps.";
         access.setText(status);
-        allow.setText(denied ? "Retry camera permission" : "Allow camera access");
+        allow.setText(denied ? "Retry permission" : "Allow camera");
         allow.setVisibility(needed ? View.VISIBLE : View.GONE);
-        settings.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        settings.setVisibility(enabled && (denied || permitted) ? View.VISIBLE : View.GONE);
     }
 
     private void requestCamera() {
@@ -316,7 +317,7 @@ final class HardwarePanel {
             if (pending[i]) row(i, reason);
             pending[i] = false;
         }
-        reading.setText(reason == null ? "Android snapshot. Motion and magnetic readings show the magnitude across three axes."
+        reading.setText(reason == null ? "Snapshot · Motion and field values cover all three axes."
                 : "No reading".equals(reason) ? "Timed out waiting for a sensor. You can retry."
                 : "Cancelled".equals(reason) ? "Test stopped." : "No sensors could be started.");
         test.setText("Test motion sensors");
@@ -325,7 +326,7 @@ final class HardwarePanel {
     void stop() {
         finish("Cancelled");
         for (int i = 0; i < rows.length; i++) row(i, sensors[i] == null ? "Unavailable" : "Available");
-        reading.setText("Check one Android reading per sensor. Nothing is saved.");
+        reading.setText("One reading per sensor. Nothing is saved.");
     }
 
     private int dp(int value) { return Math.round(value * activity.getResources().getDisplayMetrics().density); }
@@ -347,7 +348,7 @@ final class HardwarePanel {
     private LinearLayout section() {
         LinearLayout group = new LinearLayout(activity);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setPadding(dp(16), dp(16), dp(16), dp(16));
+        group.setPadding(dp(14), dp(12), dp(14), dp(12));
         group.setBackground(round(dark ? 0xff171c28 : Color.WHITE, 20));
         add(panel, group, panel.getChildCount() == 0 ? 0 : 12);
         return group;
@@ -363,12 +364,19 @@ final class HardwarePanel {
         return label;
     }
 
-    private Button button(LinearLayout parent, String text, boolean primary, View.OnClickListener listener) {
+    private void glyph(TextView text, int kind, boolean primary) {
+        int color = primary ? Color.WHITE : dark ? 0xffa7c5ff : BLUE;
+        text.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(kind, color, dp(20)), null, null, null);
+        text.setCompoundDrawablePadding(dp(8));
+    }
+
+    private Button button(LinearLayout parent, String text, int icon, boolean primary, View.OnClickListener listener) {
         Button b = new Button(activity);
         b.setAllCaps(false);
         b.setText(text);
         b.setTextSize(15);
         b.setTextColor(primary ? Color.WHITE : dark ? 0xffa7c5ff : BLUE);
+        glyph(b, icon, primary);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setMinHeight(dp(48));
         b.setMinimumHeight(dp(48));
@@ -377,7 +385,7 @@ final class HardwarePanel {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x24000000 : 0x222856d6),
                 round(primary ? BLUE : dark ? 0xff23304a : 0xffedf2ff, 12), null));
         b.setOnClickListener(listener);
-        add(parent, b, 12);
+        add(parent, b, 8);
         return b;
     }
 }

@@ -1,6 +1,10 @@
 # AIOS • product and engineering plan, 14 December 2026
 
-## Request ledger and decisions
+## 0.2 amendment • 15 December 2026
+
+Preserve AIOS 0.1 installs and open the existing guest. Replace manual transfers in the normal flow with consented foreground clipboard and folder sync. Send phone, SMS and device requests directly to Android’s corresponding controls. Include a common launcher and boot animation, an accessible Purpledrops credit and an automatic guest companion update. Use foreground rendering and thermal APIs for performance. Keep developer checks read-only and the accessibility shortcut optional. Verify the update, registration, live transfer, visual states and final public assets separately. See [integration details](INTEGRATION.md) and [test evidence](STATUS.md).
+
+## Original request ledger and decisions
 
 1. Study iDroid and ASoftware first. Build a public, open-source Android application with a real iOS runtime, original interface, AI and cross-system actions.
 2. Native ARM64 execution inside one Android app is the product. No iPhone, secondary app, server, PC, root or remote display should be required in use. Android remains the host. The guest must continue to work when the optional bridge is off.

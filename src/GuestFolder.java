@@ -106,7 +106,7 @@ final class GuestFolder {
         return dir;
     }
 
-    private static boolean valid(String name) {
+    static boolean valid(String name) {
         return name != null && !name.trim().isEmpty() && !name.equals(".") && !name.equals("..")
                 && !name.startsWith(".aios-") && name.getBytes(StandardCharsets.UTF_8).length <= 255
                 && !name.matches("(?s).*[\\\\/:\\p{Cntrl}\\u202a-\\u202e\\u2066-\\u2069].*");
@@ -118,14 +118,26 @@ final class GuestFolder {
     }
 
     static File[] list(File folder) throws IOException {
+        return list(folder, Integer.MAX_VALUE);
+    }
+
+    static File[] list(File folder, int limit) throws IOException {
         ArrayList<File> files = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(checked(folder))) {
-            for (Path entry : entries)
+            for (Path entry : entries) {
+                if (--limit < 0) throw new IOException("Too many shared entries.");
                 if (valid(entry.getFileName().toString()) && Files.isRegularFile(entry, NOFOLLOW_LINKS))
                     files.add(entry.toFile());
+            }
         }
         files.sort(Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
         return files.toArray(new File[0]);
+    }
+
+    static BasicFileAttributes attributes(File file) throws IOException {
+        BasicFileAttributes attr = Files.readAttributes(file.toPath(), BasicFileAttributes.class, NOFOLLOW_LINKS);
+        if (!attr.isRegularFile() || attr.isSymbolicLink()) throw new IOException("Not a shared file.");
+        return attr;
     }
 
     static InputStream open(File folder, String name) throws IOException {

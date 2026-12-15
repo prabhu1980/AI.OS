@@ -3,6 +3,7 @@ package dev.aios.mobile;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -13,8 +14,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
+import android.provider.Telephony;
+import android.telecom.TelecomManager;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -55,24 +60,12 @@ final class PhonePanel {
         surface = dark ? 0xff171c28 : Color.WHITE;
         panel = new LinearLayout(a);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
+        panel.setPadding(dp(14), dp(14), dp(14), dp(14));
         panel.setBackground(round(surface, 20));
         recipient = field("Phone number", "Enter a number", true);
-        pick = button("Pick contact", false, v -> choose());
-        Button dial = button("Open dialer", false, v -> compose(false));
-        if (a.getResources().getConfiguration().fontScale <= 1.1f
-                && a.getResources().getConfiguration().screenWidthDp >= 350) {
-            LinearLayout row = new LinearLayout(a);
-            row.addView(pick, new LinearLayout.LayoutParams(0, WRAP, 1));
-            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, WRAP, 1);
-            right.setMarginStart(dp(8));
-            row.addView(dial, right);
-            add(row, 10);
-        } else {
-            add(pick, 8);
-            add(dial, 8);
-        }
-        contact = button("Review contact for iOS", false, v -> reviewContact());
+        pick = button("Contacts", 13, false, v -> choose());
+        pair(pick, button("Open dialer", 2, false, v -> compose(false)));
+        contact = button("Review contact for iOS", 17, false, v -> reviewContact());
         contact.setVisibility(View.GONE);
         add(contact, 8);
         status = text("", false);
@@ -89,9 +82,24 @@ final class PhonePanel {
             }
         });
         message = field("Message", "Write a draft", false);
-        add(button("Open Messages", true, v -> compose(true)), 12);
-        add(button("Tidy text", false, v -> previewTidy()), 8);
-        add(text("You confirm calls and texts in Android. Carrier charges may apply.", false), 12);
+        pair(button("Tidy text", 16, false, v -> previewTidy()),
+                button("Messages", 11, true, v -> compose(true)));
+        add(text("Confirm calls and texts in Android. Carrier charges may apply.", false), 10);
+    }
+
+    private void pair(Button first, Button second) {
+        if (activity.getResources().getConfiguration().fontScale > 1.1f
+                || activity.getResources().getConfiguration().screenWidthDp < 350) {
+            add(first, 8);
+            add(second, 8);
+            return;
+        }
+        LinearLayout row = new LinearLayout(activity);
+        row.addView(first, new LinearLayout.LayoutParams(0, MATCH, 1));
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, MATCH, 1.1f);
+        right.setMarginStart(dp(8));
+        row.addView(second, right);
+        add(row, 8);
     }
 
     View view() { return panel; }
@@ -115,26 +123,36 @@ final class PhonePanel {
             message.requestFocus();
             return;
         }
-        reviewPhone(activity, phone, sms ? body() : null);
+        openGuest(activity, sms ? "sms" : "dial", phone, sms ? body() : "");
     }
 
-    /** Bind the exact normalized number and draft the user sees to the handoff. */
-    private static void reviewPhone(Activity a, String target, String sms) {
-        if (target.isEmpty() || !target.equals(SmartActions.phone(target))) return;
-        boolean dial = sms == null;
-        String details = "Phone number\n" + target
-                + (dial || sms.isEmpty() ? "" : "\n\nMessage\n" + sms);
-        new AlertDialog.Builder(a)
-                .setTitle(dial ? "Review call" : "Review text message")
-                .setMessage(details)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(dial ? "Open dialer" : "Open Messages", (dialog, which) -> {
-                    Intent intent = dial
-                            ? new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + target))
-                            : new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + target))
-                                    .putExtra("sms_body", sms);
-                    open(a, intent);
-                }).show();
+    /** Hand a foreground user action to Android. Android owns the final call/send confirmation. */
+    static void openGuest(Activity a, String action, String target, String body) {
+        if (a == null || Looper.myLooper() != Looper.getMainLooper()
+                || a.isFinishing() || a.isDestroyed() || !a.hasWindowFocus()
+                || a.isInPictureInPictureMode()) return;
+        KeyguardManager lock = a.getSystemService(KeyguardManager.class);
+        PowerManager power = a.getSystemService(PowerManager.class);
+        if (lock == null || lock.isKeyguardLocked() || power == null || !power.isInteractive()) return;
+        SmartActions.Suggestion request = SmartActions.guestPhone(action, target, body);
+        if (request == null) {
+            Toast.makeText(a, "Check the number and keep the message under 16 KiB.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean sms = "sms".equals(request.kind);
+        Intent intent = sms
+                ? new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + request.target))
+                        .putExtra("sms_body", request.body)
+                : new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + request.target));
+        try {
+            TelecomManager telecom = a.getSystemService(TelecomManager.class);
+            String handler = sms ? Telephony.Sms.getDefaultSmsPackage(a)
+                    : telecom == null ? null : telecom.getDefaultDialerPackage();
+            if (handler != null && !handler.isEmpty()) intent.setPackage(handler);
+        } catch (SecurityException unavailable) {
+            // Restricted Android profiles may hide the default. Android resolves the safe intent.
+        }
+        open(a, intent);
     }
 
     static void dispatch(Activity a, SmartActions.Suggestion suggestion) {
@@ -148,7 +166,7 @@ final class PhonePanel {
         switch (suggestion.kind) {
             case "dial":
             case "sms":
-                reviewPhone(a, target, "sms".equals(suggestion.kind) ? body : null);
+                openGuest(a, suggestion.kind, target, body);
                 return;
             case "email":
                 if (!"email".equals(SmartActions.suggest(target).kind)) return;
@@ -360,7 +378,7 @@ final class PhonePanel {
         field.setId(View.generateViewId());
         TextView label = text(name, true);
         label.setLabelFor(field.getId());
-        add(label, phone ? 0 : 20);
+        add(label, phone ? 0 : 14);
         field.setTextSize(16);
         field.setTextColor(ink);
         field.setHintTextColor(muted);
@@ -375,7 +393,8 @@ final class PhonePanel {
         } else {
             field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            field.setMinLines(3);
+            field.setMinLines(2);
+            field.setMaxLines(8);
             field.setGravity(Gravity.TOP | Gravity.START);
         }
         GradientDrawable rest = round(surface, 12);
@@ -390,12 +409,15 @@ final class PhonePanel {
         return field;
     }
 
-    private Button button(String title, boolean primary, View.OnClickListener listener) {
+    private Button button(String title, int icon, boolean primary, View.OnClickListener listener) {
         Button b = new Button(activity);
         b.setAllCaps(false);
         b.setText(title);
         b.setTextSize(15);
         b.setTextColor(primary ? Color.WHITE : accent);
+        b.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                new Glyph(icon, primary ? Color.WHITE : accent, dp(20)), null, null, null);
+        b.setCompoundDrawablePadding(dp(6));
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         b.setMinHeight(dp(48));
         b.setMinimumHeight(dp(48));
