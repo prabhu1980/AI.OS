@@ -1,4 +1,6 @@
 """Build the phone-side ARM64 Mach-O. No Apple files, SDK or firmware are packaged."""
+import hashlib
+from pathlib import Path
 import plistlib
 import shutil
 import subprocess
@@ -9,8 +11,14 @@ def build_guest(bin_dir, work):
     app = work / 'assets/link/Payload/AIOSLink.app'
     app.mkdir(parents=True, exist_ok=True)
     obj = work / 'Link.o'
+    # Embed the same 3:2 flag as the docs. The IPA still contains exactly three members.
+    flag = (Path(__file__).resolve().parents[1] / 'docs/india.png').read_bytes()
+    if hashlib.sha256(flag).hexdigest() != '298b7345cdee5878a03ac3709c4c65b2e2dd241c146c5d225c66aa5d31dd30b7':
+        raise ValueError('Unexpected Indian flag artwork')
+    (work / 'FlagData.h').write_text(
+        'static const unsigned char indiaPNG[] = {' + ','.join(map(str, flag)) + '};\n', encoding='ascii')
     subprocess.run([bin_dir/'clang', '-target', 'arm64-apple-ios27.0', '-fobjc-arc', '-fblocks',
-                    '-Os', '-Werror', '-c', 'guest/Link.m', '-o', obj], check=True)
+                    '-I', work, '-Os', '-Werror', '-c', 'guest/Link.m', '-o', obj], check=True)
     # Link-time symbol declarations for public OS frameworks. No stubs ship.
     libs = {
         '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder', '___stack_chk_guard', '___stack_chk_fail',
@@ -23,7 +31,8 @@ def build_guest(bin_dir, work):
         '/System/Library/Frameworks/Foundation.framework/Foundation': ['_NSHomeDirectory',
             '_NSFileHandleDataAvailableNotification', '_NSFileTypeRegular', '_NSURLAuthenticationMethodServerTrust',
             '_NSRunLoopCommonModes'] +
-            ['_OBJC_CLASS_$_NS'+n for n in ('Array CharacterSet Date Dictionary FileHandle FileManager Predicate '
+            ['_OBJC_CLASS_$_NS'+n for n in ('Array AttributedString MutableAttributedString Data '
+                'CharacterSet Date Dictionary FileHandle FileManager Predicate '
                 'JSONSerialization NotificationCenter String Timer URLComponents UUID UserDefaults '
                 'HTTPURLResponse MutableURLRequest OperationQueue RunLoop URL URLSession URLSessionConfiguration').split()],
         '/System/Library/Frameworks/Contacts.framework/Contacts': [
@@ -35,6 +44,7 @@ def build_guest(bin_dir, work):
             '_UIPasteboardChangedNotification', '_OBJC_CLASS_$_UIPasteboard',
             '_UIFontTextStyleBody', '_UIFontTextStyleHeadline', '_UIFontTextStyleTitle1',
             '_UIFontTextStyleFootnote', '_UIAccessibilityTraitHeader',
+            '_UIContentSizeCategoryDidChangeNotification', '_OBJC_CLASS_$_NSTextAttachment',
             '_OBJC_METACLASS_$_UIResponder', '_OBJC_METACLASS_$_UIViewController'] +
             ['_OBJC_CLASS_$_UI'+n for n in ('Button ButtonConfiguration Color Font Image Label Responder '
                 'ScrollView SegmentedControl StackView TextField TextView ViewController Window').split()]
@@ -56,7 +66,7 @@ def build_guest(bin_dir, work):
     scene = dict(UISceneConfigurationName='Default', UISceneDelegateClassName='LinkScene')
     info = dict(CFBundleIdentifier=bundle_id, CFBundleExecutable='AIOSLink',
         CFBundleName='AIOS Link', CFBundleDisplayName='AIOS Link', CFBundlePackageType='APPL',
-        CFBundleVersion='3', CFBundleShortVersionString='0.3', CFBundleSupportedPlatforms=['iPhoneOS'],
+        CFBundleVersion='4', CFBundleShortVersionString='0.4', CFBundleSupportedPlatforms=['iPhoneOS'],
         CFBundleURLTypes=[dict(CFBundleURLName=bundle_id, CFBundleURLSchemes=['aioslink'])],
         CFBundleIconFiles=['Icon.png'], UIDeviceFamily=[1], MinimumOSVersion='27.0',
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,

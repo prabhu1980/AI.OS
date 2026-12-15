@@ -33,7 +33,7 @@ def link_fixture(root, work):
     info = plistlib.loads(plist)
     fields = {"CFBundleIdentifier": "dev.aios.link", "CFBundleExecutable": "AIOSLink",
               "CFBundlePackageType": "APPL", "CFBundleDisplayName": "AIOS Link",
-              "CFBundleVersion": "3", "CFBundleShortVersionString": "0.3",
+              "CFBundleVersion": "4", "CFBundleShortVersionString": "0.4",
               "CFBundleIconFiles": ["Icon.png"], "CFBundleSupportedPlatforms": ["iPhoneOS"]}
     if not all(info.get(key) == value for key, value in fields.items()):
         raise AssertionError("Link bundle identity or app metadata mismatch")

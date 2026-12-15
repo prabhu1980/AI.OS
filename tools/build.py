@@ -68,13 +68,16 @@ def test():
     out.mkdir(exist_ok=True)
     tests = sorted(Path('tests').glob('*Test.java'))
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
-               'MessagePreviewText']
+               'MessagePreviewText','QmiVoice','QmiSms','QmiSession']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
 
 def package():
     apk = engine()
+    if not preview:
+        from kernel import build_kernel
+        kernel = build_kernel()
     app = work/'app'
     so = work/'libidroidpanel.so'
     run(bin_dir/'clang','--target=aarch64-linux-android29','-O2','-shared','-fPIC',
@@ -98,7 +101,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','3','--version-name','0.3.0-alpha',work/'res.zip')
+        '--version-code','4','--version-name','0.4.0-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))
@@ -110,7 +113,10 @@ def package():
         for name in src.namelist():
             if name.startswith(('assets/share/','assets/gpu-watch/','assets/gpu-mac/','assets/audio-mac/','assets/daemons-mac/')): continue
             if name.startswith('assets/') or (not preview and name.startswith('lib/arm64-v8a/')):
-                out.writestr(name,so.read_bytes() if name.endswith('/libidroidpanel.so') else src.read(name))
+                if name == 'lib/arm64-v8a/libikernel.so':
+                    out.writestr(name,kernel.read_bytes())
+                else:
+                    out.writestr(name,so.read_bytes() if name.endswith('/libidroidpanel.so') else src.read(name))
         out.write('CREDITS.md','assets/AIOS-CREDITS.md')
     run(bt/'zipalign','-f','4',base,work/'aligned.apk')
     key = cache/'development.keystore'

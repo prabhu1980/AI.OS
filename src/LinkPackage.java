@@ -12,7 +12,7 @@ import java.nio.file.StandardCopyOption;
 
 /** Only the APK's own, signature-protected Link payload uses the automatic installer. */
 final class LinkPackage {
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
     private LinkPackage(){}
 
     static File inbox(Context app) throws IOException {

@@ -14,6 +14,7 @@ extern int mkfifo(const char *, unsigned short), unlink(const char *), open(cons
 extern long read(int, void *, unsigned long), write(int, const void *, unsigned long);
 enum { O_RDONLY = 0, O_RDWR = 2, O_NONBLOCK = 4, O_NOFOLLOW = 0x100, O_CLOEXEC = 0x1000000 };
 #endif
+#include "FlagData.h"
 
 static NSString *document(NSString *name) {
     return [[NSHomeDirectory() stringByAppendingPathComponent:@"Documents"] stringByAppendingPathComponent:name];
@@ -150,6 +151,7 @@ static BOOL shareable(NSString *text) {
     UIView *focusedField;
     UIButton *liveButton;
     UILabel *liveHint;
+    UILabel *credits;
     NSFileHandle *input;
     long observed;
     double lastActive;
@@ -368,8 +370,29 @@ static BOOL shareable(NSString *text) {
     [self put:liveButton];
     liveHint = [self label:@"" style:UIFontTextStyleFootnote];
     [self put:[self control:@"Android apps" symbol:@"square.grid.2x2" action:@selector(apps)]];
-    UILabel *credits = [self label:@"Made in India 🇮🇳 with ❤️ by Purpledrops" style:UIFontTextStyleFootnote];
+    credits = [self label:@"" style:UIFontTextStyleFootnote];
+    [self updateCredits:0];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateCredits:)
+        name:UIContentSizeCategoryDidChangeNotification object:0];
+}
+- (void)updateCredits:(NSNotification *)notification {
+    UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    UIImage *flag = [UIImage imageWithData:[NSData dataWithBytes:indiaPNG length:sizeof indiaPNG]];
+    if (flag) {
+        NSTextAttachment *attachment = [NSTextAttachment new];
+        attachment.image = flag;
+        double height = font.pointSize;
+        attachment.bounds = (CGRect){{0, (font.capHeight - height) * .5}, {height * 1.5, height}};
+        NSMutableAttributedString *line = [[NSMutableAttributedString alloc] initWithString:@"Made in India\u00a0"];
+        [line appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
+        [line appendAttributedString:[[NSAttributedString alloc] initWithString:@" with\u00a0❤️ by\u00a0Purpledrops"]];
+        credits.attributedText = line;
+    } else {
+        credits.text = @"Made in India with ❤️ by Purpledrops";
+    }
+    credits.font = font;
     credits.textAlignment = 1;
+    credits.accessibilityLabel = @"Made in India with love by Purpledrops";
 }
 - (void)chooseNumber {
     if (!foreground || self.presentedViewController) return;
@@ -585,7 +608,7 @@ static BOOL shareable(NSString *text) {
     if (!foreground) return;
     double now = NSDate.timeIntervalSinceReferenceDate;
     if (!timer || now >= nextPresence || now < nextPresence - 18) {
-        [@"dev.aios.link/3" writeToFile:document(ready) atomically:1 encoding:4 error:0];
+        [@"dev.aios.link/4" writeToFile:document(ready) atomically:1 encoding:4 error:0];
         nextPresence = now + 18;
     }
     [self readMessage];

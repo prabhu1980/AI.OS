@@ -50,15 +50,15 @@ public final class GuestLinkStateTest {
             Files.write(ready, new byte[length]);
             reject(() -> GuestMailbox.ready(home, docs));
         }
-        for (String marker : new String[]{"dev.aios.link/2", "dev.aios.link/3\n", "dev.aios.link/3\0"}) {
+        for (String marker : new String[]{"dev.aios.link/2", "dev.aios.link/4\n", "dev.aios.link/4\0"}) {
             Files.write(ready, marker.getBytes(UTF_8));
             if (GuestMailbox.ready(home, docs)) throw new AssertionError("Invalid readiness marker");
         }
-        Files.write(ready, "dev.aios.link/3".getBytes(UTF_8));
+        Files.write(ready, "dev.aios.link/4".getBytes(UTF_8));
         if (!GuestMailbox.ready(home, docs)) throw new AssertionError("Missing Link readiness");
         Files.setLastModifiedTime(ready, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis()-46000));
         if (GuestMailbox.ready(home, docs)) throw new AssertionError("Stale Link readiness");
-        Files.write(ready, "dev.aios.link/3".getBytes(UTF_8));
+        Files.write(ready, "dev.aios.link/4".getBytes(UTF_8));
 
         GuestMailbox.connection(home, docs, repeat('é', 256));
         GuestMailbox.library(home, docs, repeat('é', 4096));
@@ -95,7 +95,7 @@ public final class GuestLinkStateTest {
         for (Path target : new Path[]{network, library, ready}) Files.delete(target);
 
         Path outside = Files.createDirectory(home.resolve("outside"));
-        Path sentinel = Files.write(outside.resolve(".aios-ready"), "dev.aios.link/3".getBytes(UTF_8));
+        Path sentinel = Files.write(outside.resolve(".aios-ready"), "dev.aios.link/4".getBytes(UTF_8));
         try {
             Files.createSymbolicLink(ready, sentinel);
         } catch (IOException | UnsupportedOperationException unsupported) {
@@ -105,7 +105,7 @@ public final class GuestLinkStateTest {
         Files.createSymbolicLink(network, sentinel);
         Files.createSymbolicLink(library, sentinel);
         rejectContainer(home, docs);
-        expect(sentinel, "dev.aios.link/3");
+        expect(sentinel, "dev.aios.link/4");
         for (Path target : new Path[]{network, library, ready}) Files.delete(target);
         Files.delete(docs);
         Files.createSymbolicLink(docs, outside);

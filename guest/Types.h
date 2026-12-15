@@ -126,6 +126,7 @@ extern NSString *const NSFileTypeRegular;
 @property(readonly) NSString *UUIDString;
 @end
 @interface NSData : NSObject
++ (instancetype)dataWithBytes:(const void *)bytes length:(U)length;
 @property(readonly) U length;
 - (void)getBytes:(void*)buffer length:(U)length;
 - (BOOL)writeToFile:(NSString*)file atomically:(BOOL)atomic;
@@ -182,6 +183,7 @@ extern void UIAccessibilityPostNotification(unsigned int notification, id argume
 @interface UIFont : NSObject
 + (instancetype)preferredFontForTextStyle:(NSString*)style;
 @property(readonly) double pointSize;
+@property(readonly) double capHeight;
 @end
 @interface UIColor : NSObject
 + (instancetype)systemGroupedBackgroundColor;
@@ -238,8 +240,22 @@ extern void UIAccessibilityPostNotification(unsigned int notification, id argume
 - (void)scrollRectToVisible:(CGRect)rect animated:(BOOL)animated;
 - (void)setContentOffset:(CGPoint)offset animated:(BOOL)animated;
 @end
+extern NSString *const UIContentSizeCategoryDidChangeNotification;
+@class UIImage;
+@interface NSTextAttachment : NSObject
+@property(strong) UIImage *image;
+@property CGRect bounds;
+@end
+@interface NSAttributedString : NSObject
+- (instancetype)initWithString:(NSString *)string;
++ (instancetype)attributedStringWithAttachment:(NSTextAttachment *)attachment;
+@end
+@interface NSMutableAttributedString : NSAttributedString
+- (void)appendAttributedString:(NSAttributedString *)text;
+@end
 @interface UILabel : UIView
 @property(copy) NSString *text;
+@property(copy) NSAttributedString *attributedText;
 @property(strong) UIFont *font;
 @property(strong) UIColor *textColor;
 @property long textAlignment;
@@ -261,6 +277,7 @@ extern void UIAccessibilityPostNotification(unsigned int notification, id argume
 @end
 @interface UIImage : NSObject
 + (instancetype)systemImageNamed:(NSString*)name;
++ (instancetype)imageWithData:(NSData *)data;
 @end
 @interface UIButtonConfiguration : NSObject
 + (instancetype)tintedButtonConfiguration;

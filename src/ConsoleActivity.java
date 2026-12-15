@@ -249,6 +249,7 @@ public final class ConsoleActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int req,String[] perms,int[] results) {
         super.onRequestPermissionsResult(req,perms,results);
+        CarrierSms.permission(this,req,results);
         BluetoothAccessory.permission(this,req,results);
         if(hardware!=null) hardware.permission(req,results);
     }
@@ -399,6 +400,7 @@ public final class ConsoleActivity extends Activity {
         clipboard=label("",15,accent,true);add(clipboard,4);
         add(label("Copy plain text and return to Link within a minute. iOS may ask for paste permission.",16,dim,false),10);
         add(MessagePreviews.control(this,dark),14);
+        add(CarrierSms.control(this,dark),8);
         row(6,"FaceTime","Join an invitation in the browser",()->render(FACETIME));
         row(FILES,"Folder sync",FolderSync.enabled(this)?FolderSync.current(this):"Choose a shared folder",()->render(FILES));
         section("From Android");
@@ -547,7 +549,7 @@ public final class ConsoleActivity extends Activity {
     }
     private void about() {
         credit();
-        section("AIOS 0.3.0-alpha");
+        section("AIOS 0.4.0-alpha");
         add(label("Native iOS user space on ARM64 Android, using a compatibility kernel. This build has not been verified on a physical phone. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
         section("Built on iDroid");
         add(label("Credit for the native runtime, drivers, setup and original clipboard transport goes to tiann and the iDroid contributors. AIOS is an independent GPL fork.",16,ink,false),10);

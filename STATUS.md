@@ -1,5 +1,34 @@
 # AIOS status
 
+## 0.4.0-alpha · 15 December 2026
+
+**The in-place upgrade and guest boot worked on one ARM64 phone. Stock calling failed. Stock SMS is unavailable.** These results cover an existing installation on a Samsung SM-S948B with Android 17. The selected runtime profile is iPhone14,7, iOS 27.2.1 (24B156). We did not test a fresh firmware installation.
+
+| Check | Result |
+| --- | --- |
+| Update over 0.2 | Shut down iOS normally, checked that the guest processes exited, then installed the signed APK over the existing app. Android retained the application ID and first installation time. The installed APK matched the local SHA-256. No data clearing or firmware reinstall. |
+| Launch | Observed the boot logo, interactive iOS Home Screen, Apple Phone keypad and AIOS Link. The signed APK matched the installed bytes on a second check. |
+| Link 0.4 | The initial connection label was unavailable. On return, Link showed Android’s metered Wi-Fi route and speaker. The Devices screen rendered the Indian flag, heart and Purpledrops credit. The in-guest HTTPS test returned HTTP 200 from Apple on Wi-Fi. No cellular switch or accessory pairing tested. |
+| Clipboard identity | The old 0.2 APK still contained the legacy clipboard prompt text and bundled a second assistant. The 0.4 release check rejects that text in Android resources, DEX and the guest executable, checks both guest display names and excludes the old installer payload. This does not verify every OS paste prompt or remove existing user apps. |
+| Apple Phone | Entered a number on Apple's keypad and pressed Call once. No guest QMUX channel opened. Both Android SIMs remained idle. No call was placed from another dialer. |
+| Apple Messages | No modem subscription. The receiver stayed off. No real SMS was sent or imported. No message history was accessed. |
+| Permissions | Android call and incoming SMS permissions were ungranted during the test. The failure occurred before any Android call request. |
+| Kernel and host | The rebuilt ARM64 kernel booted the existing guest. The host logged that QMUX was listening. The stock services never connected. |
+| Protocol tests | In an isolated Android 16 x86-64 emulator, the JNI fixture exercised the native device adapter and Android radio host, including synthetic call and SMS packets, invalid clients, replay, pause and disconnect. This test has no Apple telephony process or carrier. |
+| Other checks | Eleven Java test suites, the Android guest-storage fixture, package checks and comparison with the 0.1, 0.2 and 0.3 APKs passed. This is separate from testing upgrades on a populated phone. |
+
+The About panel in this APK predates the hardware run. Its statement about physical verification is superseded by the results above. Previous sections below describe earlier versions only.
+
+### Release identity
+
+- Android package `dev.aios.mobile` · version code 4 · guest app `dev.aios.link` build 4
+- APK SHA-256 `a533ecac7f7edfbd8eaa6dfdeebecf83779e34797a9407d1625d577bd556d360`
+- Kernel SHA-256 `6ca213964d9a5e013ca1915c080cec703a99b4a6341789e4ab107288195b5010`
+- Bundled Link IPA SHA-256 `a9fdbe0e1c385100a403769e4fa6bf4b5f57d8c89205abc20c8887094e96d7d4`
+- Development signing certificate SHA-256 `fdbbce4ea739e933193d097f34e0ed80b712fda251a6ad63cf70d060dc571453`
+
+See [compatibility](COMPATIBILITY.md), [integration](INTEGRATION.md) and [build and test instructions](BUILD.md).
+
 ## 0.3.0-alpha · 15 December 2026
 
 **Tested on Android 16 in the isolated AIOS_API36 x86-64 emulator. No physical ARM64 guest boot.** No Apple firmware was supplied or downloaded. The emulator runs the host through Android translation and the guest CPU check correctly rejects it. Android fixtures use the same packaged Link payload and simulated guest storage. See the [compatibility list](COMPATIBILITY.md) and [test commands](BUILD.md).
@@ -85,4 +114,4 @@ Use a spare supported ARM64 phone and firmware authorized for this use. Keep a r
 5. Check camera permission recovery, preview, capture, orientation, haptics, headset playback, an LE battery reading, guest HTTPS on Wi-Fi and cellular, lock, background and return. Test the accessibility shortcut and TalkBack on the target phone.
 6. Compare adaptive, responsive and manual modes under the same workload. Record boot times, frame pacing, RAM, heat and battery over repeated 30-minute runs before drawing speed or stability conclusions.
 
-Physical-device testing, TalkBack, VoiceOver, live guest calls and messages, Apple services and sustained performance remain unverified. See [BUILD.md](BUILD.md) for reproducible Android tests.
+The 0.4 results above cover one in-place update and guest launch. TalkBack, VoiceOver, sustained performance and a full file round trip on physical hardware remain unverified. Stock calls and Messages delivery are unavailable. See [BUILD.md](BUILD.md) for reproducible Android tests.

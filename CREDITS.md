@@ -1,6 +1,6 @@
 # AIOS credits and provenance
 
-**Made in India 🇮🇳 with ❤️ by Purpledrops**
+**Made in India <img src="docs/india.png" width="24" height="16" alt="Indian flag"> with ❤️ by Purpledrops**
 
 **The native runtime is the work of [tiann and the iDroid contributors](https://github.com/tiann/iDroid/graphs/contributors).** AIOS is an independent modified build based on [iDroid v0.8](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). The original team built ikernel, the iOS compatibility work, firmware preparation, installation, Android panel, display, input, sensors, camera, audio, networking, clipboard transport and many other components. They did not develop or endorse AIOS.
 
@@ -12,7 +12,11 @@ Copyright © 2026 the iDroid authors. Their [commit history](https://github.com/
 
 ## Changes by the AIOS project, 14–15 December 2026
 
+Version 0.4 rebuilds tiann and contributors’ iDroid kernel with an AIOS QMUX character-device transport. Thanks to [akshaynexus and the OneiOS contributors](https://github.com/akshaynexus/OneiOS/blob/5af86cb168bba558d92092a32f4f5e7e459336e1/runtime/ikernel/src/baseband.rs) for documenting the guest interface, [ASoftware](https://github.com/alpersamur3/asoft-hosted) for its cellular work, and the [libqmi authors](https://github.com/linux-mobile-broadband/libqmi/tree/1.36.0/data) for the CTL, VOICE and WMS wire descriptions. The AIOS adapter uses its own implementation and iDroid’s existing local socket pattern. It has no direct access to a physical baseband. It does not include the other projects’ cellular drivers.
+
 The build uses a verified source revision and corresponding release components. It replaces the Android identity, launcher art, boot presentation, first entry point and update destination. It adds an ARM64 iOS Link app, reviewed guest requests, two-way file and draft exchange, an optional accessibility shortcut, phone and message composition, local intent classification, device controls and an adaptive display policy. GuestClipboard.java is adapted directly from the upstream Android implementation. The AIOS hybrid mark was created for Purpledrops with OpenAI image generation. The animated lighting and tricolour signature are native Android artwork. The [Indian flag](https://static2.india.gov.in/npiprod/uploads/Jhanda_H_10102016_8cbedb2796.pdf) has a 3:2 ratio and 24-spoke Ashoka Chakra.
+
+The flag in AIOS Link and this documentation uses the [Flag of India artwork on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Flag_of_India.svg), rendered at 330 × 220 pixels. AIOS Link embeds it locally for offline use.
 
 Android is a trademark of Google LLC. The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the [Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/). See [Android brand guidance](https://developer.android.com/distribute/marketing-tools/brand-guidelines).
 

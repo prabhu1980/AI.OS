@@ -191,7 +191,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < 30 && reviews < 2; i++) Thread.sleep(100);
         if (reviews != 2) throw new AssertionError();
         result("AIOS Link network snapshot");
-        write(docs.resolve(".aios-ready"), "dev.aios.link/3");
+        write(docs.resolve(".aios-ready"), "dev.aios.link/4");
         Path network = docs.resolve("AIOS-network.txt");
         for (int i = 0; i < 70 && !Files.isRegularFile(network, java.nio.file.LinkOption.NOFOLLOW_LINKS); i++)
             Thread.sleep(100);

@@ -31,6 +31,7 @@ def overlay(app):
         (app/'res/drawable'/(name+'.xml')).unlink()
     manifest = app/'AndroidManifest.xml'
     change(manifest,'<application','''<uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="android.permission.RECEIVE_SMS"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
@@ -172,8 +173,15 @@ def overlay(app):
     change('MainActivity','resumed = true;', 'resumed = true;\n        if (panel != null) panel.live.foreground(!isInPictureInPictureMode());')
     change('MainActivity','resumed = false;', 'resumed = false;\n        if (panel != null) panel.live.foreground(false);')
     change('MainActivity','if (quickActions != null) quickActions.setActive(resumed && !small);','if (panel != null) panel.live.foreground(resumed && !small);\n        if (quickActions != null) quickActions.setActive(resumed && !small);')
+    change('Kernel','NetworkLink.start(c, home(c));','''NetworkLink.start(c, home(c));
+        RadioLink.boot(c);''')
+    change('Kernel','static synchronized void shutdown() {','''static synchronized void shutdown() {
+        RadioLink.shutdown();''')
+    change('MainActivity','super.onWindowFocusChanged(hasFocus);','''super.onWindowFocusChanged(hasFocus);
+        RadioLink.focus(this);''')
     change('MainActivity','super.onResume();','''super.onResume();
         if (panel != null) {
+            RadioLink.resume(this);
             GuestRequests.resume(this);
             MessagePreviews.resume(this);
             FolderSync.resume(this);
@@ -181,6 +189,7 @@ def overlay(app):
     for hook in ('onPause','onDestroy'):
         change('MainActivity',f'protected void {hook}() {{',f'''protected void {hook}() {{
         GuestRequests.pause(this);
+        RadioLink.pause(this);
         MessagePreviews.pause(this);
         SimCall.pause(this);
         AndroidLibrary.pause(this);

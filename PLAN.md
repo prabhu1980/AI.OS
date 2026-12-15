@@ -1,5 +1,19 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## 0.4 amendment • 15 December 2026
+
+**Priority one is a call originating in Apple Phone and new opt-in carrier SMS arriving in Apple Messages.** The transport must work with the Link window closed. A keypad overlay, reading a screen, switching dialers and writing directly into a conversation database do not meet this requirement.
+
+| Test | Evidence from 0.4 | What counts as success |
+| --- | --- | --- |
+| Start the existing iOS environment after an Android update | Booted from the 0.2 installation on a physical ARM64 phone and opened Phone and Link. | Keep this working across updates without a guest reset. |
+| Discover a cellular device | The kernel exposes QMUX channels. The guest did not connect. Its current configuration omits the baseband and telephony services. | Apple’s cellular service starts, finds the controller, opens a channel and completes SIM and network registration. Exercise this on an isolated guest before changing a populated one. |
+| Dial from Apple Phone | Synthetic VOICE requests reach the review handler. The real Call button produced no connection. | Observe a guest request, a single authorized Android call and matching ringing, connected, cancelled and ended states, including audio. |
+| Receive SMS in Apple Messages | The packet tests passed. No guest subscription or real delivery. | With consent, verify a new carrier SMS appears once in the right conversation, including multipart text. Verify no forwarding while locked, backgrounded or opted out. |
+| Use the same files and connections | Link read Android Wi-Fi status on the phone and its own HTTPS check passed. Android fixture checks cover simulated guest storage and route changes. | Confirm the same round trip from the physical guest, including a route change, revocation and offline recovery. |
+
+[Device results](STATUS.md) · [Implementation and limits](INTEGRATION.md)
+
 ## 0.3 amendment • 15 December 2026
 
 The first customer test is a round trip. Save a file on Android, edit a copy in an iOS app and recover the result on Android without email, a cloud account or a second device. A second test starts with a phone number already inside iOS. Complete a call or prepare a text through the Android SIM without typing the number again.
@@ -55,7 +69,7 @@ Assembly order is R1 → R2, B1 → B2 + I1, R2 → P1, then B3 + U1 integrate a
 ## Qualification and next releases
 
 1. Check deterministic policy, AI and input handling locally, compile Java/JNI, inspect the signed APK, and check for private files.
-2. Exercise automated Android UI flows and denied/unsupported paths. Verify the real bridge on a test phone later, including Unicode, interruption, rejected paste, oversized text, clipboard round trips, calls, SMS and a user-owned test app. Android emulator results cannot validate an iOS boot.
+2. Exercise automated Android UI flows and denied/unsupported paths. Verify each exchange on the test phone, including Unicode, interruption, rejected paste, oversized text, clipboard round trips, calls, SMS and a user-owned test app. Android emulator results cannot validate an iOS boot.
 3. Compare against the two references on identical hardware and software where possible. Record cold/warm boot to interactive Home, median and p95 frame times, dropped frames, guest memory and Android free memory, battery drain and thermal state over 30 minutes. Repeat each run at least three times before claiming a win.
 
 ## Scope amendment

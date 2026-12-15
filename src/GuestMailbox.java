@@ -63,7 +63,7 @@ final class GuestMailbox {
         checkDocuments(home,docs);
         Path marker = docs.resolve(".aios-ready");
         long age = System.currentTimeMillis() - Files.getLastModifiedTime(marker, NOFOLLOW_LINKS).toMillis();
-        return age >= -2000 && age <= 45000 && "dev.aios.link/3".equals(new String(read(marker, 32),
+        return age >= -2000 && age <= 45000 && "dev.aios.link/4".equals(new String(read(marker, 32),
                 StandardCharsets.US_ASCII));
     }
 

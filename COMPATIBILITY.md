@@ -1,19 +1,25 @@
-# What works in AIOS 0.3.0-alpha
+# What works in AIOS 0.4.0-alpha
 
-**This is a developer preview.** The Android host and parts of its exchange with a simulated guest have been tested. We have not booted the target iOS image on an ARM64 phone in this project. “In Link” below describes the shipped native iOS code. It does not certify a successful guest run. [Recorded checks](STATUS.md) · [Setup and permissions](INTEGRATION.md)
+**Developer preview.** We updated an existing installation on one Samsung SM-S948B with Android 17. The iOS Home Screen, Phone keypad and AIOS Link opened. Link read the Android connection status and its own HTTPS test passed on Wi-Fi. This table distinguishes that run from Android emulator tests with simulated guest storage. [Recorded checks](STATUS.md) · [Setup and permissions](INTEGRATION.md)
 
 | Task | Where it happens | What has been checked |
 | --- | --- | --- |
-| Install an update | Android keeps package `dev.aios.mobile`. Link ships inside the APK and enters the guest installer queue after Home. | Same signer and package as 0.1 and 0.2. Queuing and replacement tested in a fixture. Guest installation and launch unverified. |
+| Install an update | Android keeps package `dev.aios.mobile`. Link ships inside the APK and enters the guest installer queue after Home. | Package and signing identity match 0.1–0.3. Installed over 0.2 on a physical phone. The existing guest booted without reinstalling firmware and Link opened. |
 | Open Android files in iOS | In **Link → Files**, browse an approved folder and choose a file. Android confirms the copy to **On My iPhone → AIOS**. | Nested folders, cancellation, exact bytes and revocation verified with Android’s document picker and simulated iOS storage. No device-wide file access. |
 | Keep a working folder in sync | A separate folder copies top-level files in both directions while AIOS is open. | Automatic copies verified both ways. No deletion propagation or live filesystem mount. iOS Files indexing unverified. |
 | Copy text | Enable Live Clipboard once on both sides. Return to active Link within a minute. | Both directions tested with simulated guest pipes. Focus, paste prompts and app state can interrupt sharing. |
-| Call a number | In **Link → Call & text**, choose a guest contact or type a number. Confirm it on Android. Android Telecom uses your phone service or opens the dialer. | Android dialer handoff tested. No real carrier call or guest contact picker tested. Use Android Phone directly for emergency calls. |
+| Dial from Apple Phone | Apple’s keypad accepts digits. The new QMUX transport listens inside the Android app. | **Unavailable.** Tapping Call on the phone produced no modem connection. Both Android SIMs stayed idle. No screen parsing or fallback dial. |
+| Receive Android SMS in Apple Messages | Requires a registered telephony service and message subscription. | **Unavailable.** Synthetic delivery passed at the protocol level. No guest subscription, live SMS or conversation storage verified. |
+| Request a call from Link | In **Link → Call & text**, choose a guest contact or type a number. Confirm it on Android. Android Telecom uses your phone service or opens the dialer. | Android dialer handoff tested. No real carrier call or guest contact picker tested. Use Android Phone directly for emergency calls. |
 | Text and receive previews | Link prepares an Android SMS draft. You press Send in Android. Optional previews show new eligible notifications from the default Android messaging app in active Link. | Android composer and filtering tested. No live messages tested. No history, guaranteed delivery, iMessage or integration into Apple Messages. |
-| Use Wi-Fi or mobile internet | Traffic follows Android’s default route. Link opens Android’s connection controls and has its own HTTPS test. | Android Wi-Fi, simulated cellular, route and DNS changes tested. Guest HTTPS, VPNs, captive portals and IPv6-only networks remain unverified. |
+| Use Wi-Fi or mobile internet | Traffic follows Android’s default route. Link opens Android’s connection controls and has its own HTTPS test. | On the phone, Link showed metered Wi-Fi and received an HTTPS 200 response from Apple. Simulated Android cellular, route and DNS changes passed. Guest cellular handover, VPNs, captive portals and IPv6-only networks remain unverified. |
 | Pair Bluetooth devices | **Link → Devices** opens Android pairing. AIOS can select a connected media output and request a compatible paired LE device’s standard battery reading. | Android settings, route chooser and permission flow tested. Physical accessories and guest audio unverified. No guest Core Bluetooth scanning. |
 | Camera, microphone, motion and graphics | Runtime drivers connect to Android hardware and use its permissions. Adaptive display policy responds to memory, heat and power constraints. | Host diagnostics and policy checks only. No guest capture, sustained frame rate or speed comparison. |
 | Run apps | The guest installer accepts compatible unencrypted packages. Android apps remain in Android and can be pinned in the session. | Android pinning and package staging tested. App-by-app guest compatibility unknown. No App Store downloads or encrypted app support. |
+
+## Why the stock dialer stops at the keypad
+
+A call needs iOS to discover a modem, initialize the SIM and network services and send a dial request. The pinned firmware preparation [removes the baseband device](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/registry.go#L511-L514). The new QMUX endpoints handle packets only after a client opens them. The guest never reached that point. [OneiOS documents a cellular stack](https://github.com/akshaynexus/OneiOS/blob/5af86cb168bba558d92092a32f4f5e7e459336e1/docs/cellular.md) for a different hardware and privilege model. Its results cannot establish compatibility here.
 
 ## Apple services and stock apps
 

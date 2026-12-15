@@ -39,7 +39,7 @@ if __name__ == "__main__":
         raise ValueError("Signature mismatch or incompatible update versions")
     added = new[3] - old[3]
     if added - {"android.permission.BLUETOOTH", "android.permission.BLUETOOTH_CONNECT",
-                "android.permission.CALL_PHONE"}:
+                "android.permission.CALL_PHONE", "android.permission.RECEIVE_SMS"}:
         raise ValueError("Review new Android permissions: " + str(sorted(added)))
     print(f"PASS Android {old[1]} -> {new[1]}, Link {old[2]} -> {new[2]}, added {sorted(added)}")
     print("Verified certificate SHA-256", new[0])

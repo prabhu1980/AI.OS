@@ -1,16 +1,42 @@
-# AIOS integration · 0.3.0-alpha
+# AIOS integration · 0.4.0-alpha
 
-AIOS targets iOS 27.2.1 on the iPhone 14 profile using the [iDroid v0.8 runtime by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Android owns the kernel, SIM, radios and app permissions. **Boot and end-to-end iOS behavior still need verification on a supported ARM64 phone.** See [test evidence](STATUS.md) and [component credits](CREDITS.md).
+**A signed in-place update from 0.2 succeeded on one physical ARM64 phone and the existing iOS guest booted. Apple’s Phone app still cannot place an Android SIM call. Apple Messages cannot receive Android SMS.** The host listened for a modem connection, but no guest client connected during the test.
+
+AIOS targets the iPhone 14 profile with iOS 27.2.1 using the [iDroid v0.8 runtime by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Android owns the kernel, SIM, radios and app permissions. See [test evidence](STATUS.md), [compatibility](COMPATIBILITY.md) and [component credits](CREDITS.md).
 
 ## Start a session
 
 Use **Start here** for setup. A configured installation can open its existing guest directly. The Android package and guest storage path stay the same across updates. Back up important data before upgrading.
 
-Once the guest signals Home Screen readiness, AIOS queues its bundled **AIOS Link 0.3** app once per build. A queued status confirms staging only. Open Link in iOS to connect. If it is missing after setup or a guest reset, choose **Apps → Install or update AIOS Link**. This build ships one companion.
+Once the guest signals Home Screen readiness, AIOS queues its bundled **AIOS Link 0.4 (build 4)** app. A queued status confirms staging only. Open Link inside iOS to use its controls. The host checks for a fresh build 4 marker from the active app. If Link is missing after setup or a guest reset, choose **Apps → Install or update AIOS Link**. The separate modem transport runs without the Link interface. On the test phone, Link displayed the Android Wi-Fi route and speaker, then passed its own HTTPS test inside iOS.
 
 The session menu can open Android controls, launch up to eight pinned Android apps and float iOS on devices with picture-in-picture. Android apps run on Android. The guest installer accepts compatible, unencrypted packages. Use trusted packages and test data because the host and guest share an app sandbox.
 
-## Calls, messages and accounts
+## What the QMUX modem layer does
+
+QMUX carries QMI requests and responses between a guest modem client and Android. A guest must open a channel before it can subscribe to messages or request a call.
+
+The [kernel overlay](tools/kernel_overlay.py) adds two guest character devices, `/dev/qmux1` and `/dev/qmux2`, to the rebuilt ARM64 compatibility kernel. The [channel opener](kernel/aios_radio.h) checks for a recognized iOS CommCenter executable path and a read-write open. It connects to [RadioLink](src/RadioLink.java) through local sockets that preserve packet boundaries. Both ends check the peer’s Android user ID. These checks operate within a shared app sandbox. Use trusted guest software.
+
+| QMI service | Implemented behavior |
+| --- | --- |
+| Control | [QmiSession](src/QmiSession.java) allocates and releases VOICE and Wireless Messaging Service (WMS) clients. It checks frame sizes, service, client and transaction identifiers. A closed connection loses its subscriptions. |
+| VOICE | A supported [Dial Call request](src/QmiVoice.java) containing a single full number can open Android’s call review while the guest has focus. The guest receives a failure response with no call ID. Android requires confirmation before it can place a separate call. Repeated transactions cannot open another review. |
+| WMS | A client must enable new-message reports and select a supported point-to-point delivery route. Exactly one channel must be subscribed. [QmiSms](src/QmiSms.java) encodes validated incoming 3GPP SMS segments as WMS event reports. Android handles the network acknowledgement. |
+
+**Why the stock apps are still blocked.** The pinned runtime [removes the baseband device](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/registry.go#L511-L514) and [disables cellular and messaging services](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/launchd.go#L148-L156). The new channels alone cannot register a phone line, establish iOS call state, route call audio or create an Apple Messages conversation. AIOS does not read the dial pad from the screen, simulate taps, or write to the Messages database.
+
+The [radio test](tests/radio/) passed on an Android emulator with a synthetic guest client. It exercised the native channel opener, call review request, failure response, WMS subscription, exact SMS bytes and pause/resume handling. The [Link test](tests/android/) also passed using simulated guest documents and pipes. Neither test placed a carrier call or delivered a real SMS to Apple Messages.
+
+## New SMS and consent
+
+**Copy new SMS to iOS** is off by default. It appears under **Sync** only when exactly one WMS client is ready or the option was previously enabled. The option stayed unavailable without a subscribed client. After explicit confirmation, Android must also grant permission to receive SMS. No notification permission is used for this path.
+
+The [receiver](src/CarrierSms.java) listens for protected Android SMS broadcasts only while the iOS session is focused, visible and unlocked, outside picture-in-picture. It accepts complete, ordered batches of up to 16 supported GSM-7 or UCS-2 text segments. It skips unsupported formats, flash messages, binary data and malformed batches. It reads no SMS history and keeps no retry queue. Messages missed while disconnected or paused are not imported later.
+
+**Full SMS can include verification codes.** If a compatible guest saves a message, the sender and contents can remain in its history after you switch sharing off. Turn the option off under **Sync** to stop forwarding and revoke Android SMS permission in Settings if desired. The temporary previews below have a separate consent flow.
+
+## AIOS Link controls and browser handoffs
 
 | Action | What happens |
 | --- | --- |

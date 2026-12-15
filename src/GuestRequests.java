@@ -27,7 +27,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
     static String status(Context c) {
         if (lastContact > 0 && android.os.SystemClock.elapsedRealtime() - lastContact < 45000)
             return "AIOS Link responded recently";
-        if (c.getSharedPreferences("link-stage",0).getInt("queued",0) >= 3)
+        if (c.getSharedPreferences("link-stage",0).getInt("queued",0) >= 4)
             return "Link queued · Open AIOS Link in iOS to connect";
         return "AIOS Link installs after iOS reaches Home";
     }
