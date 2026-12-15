@@ -49,7 +49,7 @@ final class AppsPanel {
     private final int surface, ink, muted, accent, tint;
     private final LinearLayout panel, results;
     private final TextView guestStatus, status;
-    private final Button link, helper, install, retry, edit;
+    private final Button link, install, retry, edit;
     private final EditText search;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable render = this::showResults;
@@ -132,10 +132,8 @@ final class AppsPanel {
         guestStatus = line(guest, "", false);
         guestStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         link = button("Install or update AIOS Link", true, v -> install(0));
-        helper = button("Manage clipboard helper", false, v -> install(1));
         install = button("Install an iOS app", false, v -> install(2));
         add(guest, link, 10);
-        add(guest, helper, 6);
         add(guest, install, 6);
         line(guest, "Use a trusted, unencrypted IPA or TIPA you have permission to run.", false);
         search.addTextChangedListener(new TextWatcher() {
@@ -176,13 +174,11 @@ final class AppsPanel {
                 && !Setup.needed(activity);
         boolean ready = firmware && !Kernel.ended() && HomeReady.isSince(activity, 0);
         link.setEnabled(ready);
-        helper.setEnabled(ready);
         install.setEnabled(firmware);
         glyph(link, 1, ready ? Color.WHITE : muted);
-        glyph(helper, 16, ready ? accent : muted);
         glyph(install, 14, firmware ? accent : muted);
         guestStatus.setText(!firmware ? "Finish iPhone setup to install apps."
-                : !ready ? "Reach the iOS Home Screen to install or update helpers."
+                : !ready ? "Reach the iOS Home Screen to update AIOS Link."
                 : "AIOS Link is included at startup. Reinstall it here if it’s missing.");
     }
 
@@ -190,7 +186,6 @@ final class AppsPanel {
         updateGuest();
         try {
             if (action == 0 && link.isEnabled()) Installer.installLink(activity);
-            if (action == 1 && helper.isEnabled()) Installer.manageHelper(activity, Device.PHONE);
             if (action == 2 && install.isEnabled()) InstallActivity.pick(activity);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             guestStatus.setText("Could not open the installer. Check Android file access and retry.");

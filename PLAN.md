@@ -1,5 +1,19 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## 0.3 amendment • 15 December 2026
+
+The first customer test is a round trip. Save a file on Android, edit a copy in an iOS app and recover the result on Android without email, a cloud account or a second device. A second test starts with a phone number already inside iOS. Complete a call or prepare a text through the Android SIM without typing the number again.
+
+| Priority | What a tester should be able to do | Evidence needed |
+| --- | --- | --- |
+| 1 | Update one app and open AIOS Link in the existing iOS environment. | Keep Android and guest files, submit one guest package after Home, open the native app and receive a fresh reply. Repeat after a slow boot and guest reset. |
+| 2 | Open a single approved folder in Link, browse subfolders, copy a file and work offline. Use a separate sync folder to return edits. | Compare bytes after opening and editing in a real iOS app. Revoke access and verify that no more files cross. |
+| 3 | Select an iOS contact, review the exact number, place a SIM call or create an SMS draft. Receive an optional preview in Link. | Check denial, cancellation, lock and app switching. Verify a live call and message with consenting participants on a test SIM. |
+| 4 | Switch from Wi-Fi to mobile data while in iOS, test internet from Link and use an Android headset. | Verify a guest HTTPS request on each route, no stale route offline and audio playback on a physical accessory. |
+| 5 | Keep setup short and performance predictable. | Measure time to Home, input delay, dropped frames, memory pressure and heat on the selected ARM64 profile. |
+
+The [support matrix](COMPATIBILITY.md) records technical gaps. Only put controls in Link that initiate a real operation. Do not imitate Apple sign-in, cellular service or successful radio pairing. Keep the Android setup and permissions separate from daily guest tasks.
+
 ## 0.2 amendment • 15 December 2026
 
 Preserve AIOS 0.1 installs and open the existing guest. Replace manual transfers in the normal flow with consented foreground clipboard and folder sync. Send phone, SMS and device requests directly to Android’s corresponding controls. Include a common launcher and boot animation, an accessible Purpledrops credit and an automatic guest companion update. Use foreground rendering and thermal APIs for performance. Keep developer checks read-only and the accessibility shortcut optional. Verify the update, registration, live transfer, visual states and final public assets separately. See [integration details](INTEGRATION.md) and [test evidence](STATUS.md).

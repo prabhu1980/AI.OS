@@ -15,9 +15,7 @@ def overlay(app):
             continue
         value = file.read_text(encoding='utf-8').replace(OLD, PACKAGE)
         if file.suffix == '.xml':
-            # The intact upstream companion is a separate, named guest component.
-            value = value.replace('iDroid Assistant','__UPSTREAM_HELPER__').replace('iDroid','AIOS')
-            value = value.replace('__UPSTREAM_HELPER__','iDroid Assistant')
+            value = value.replace('iDroid Assistant','AIOS Link').replace('iDroid','AIOS')
         if file.suffix == '.c':
             value = value.replace('Java_dev_idroid_panel_', 'Java_dev_aios_mobile_')
         file.write_text(value, encoding='utf-8')
@@ -32,7 +30,13 @@ def overlay(app):
     for name in ('ic_launcher_foreground','ic_launcher_monochrome'):
         (app/'res/drawable'/(name+'.xml')).unlink()
     manifest = app/'AndroidManifest.xml'
-    change(manifest,'<application','''<queries>
+    change(manifest,'<application','''<uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <queries>
         <intent><action android:name="android.provider.Telephony.SMS_DELIVER"/></intent>
         <intent><action android:name="android.intent.action.DIAL"/><data android:scheme="tel"/></intent>
         <intent><action android:name="android.intent.action.MAIN"/>
@@ -43,6 +47,10 @@ def overlay(app):
     source = manifest.read_text(encoding='utf-8')
     old = source[source.index(start):source.index('        </activity>')]
     change(manifest, old, '''        </activity>
+        <service android:name=".MessagePreviews" android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:label="AIOS message previews">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
         <service android:name=".BridgeAccess" android:label="@string/bridge_access_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
@@ -113,8 +121,14 @@ def overlay(app):
            '''row(g, "AIOS credits", "Sources and modifications", v -> showText("AIOS-CREDITS.md"));
         if (hasAsset("NOTICES.txt"))''')
     change('UpdateCheck','"iDroid/" + current','"AIOS/" + current')
-    change(app/'res/values/strings.xml','Installing in iOS. Wait for the AIOS icon.',
-           'Installing iDroid Assistant. Check the iOS Home Screen.')
+    change('MainActivity', 'if (hasWindowFocus()) GuestClipboard.onPanelFocus(this);','')
+    change('MainActivity', 'if (hasFocus) GuestClipboard.onPanelFocus(this);','')
+    change('SettingsActivity','''row(g, getString(R.string.share_install), getString(current == Device.PAD ? R.string.share_detail_pad : R.string.share_detail),
+                    v -> Installer.manageHelper(this, current));''',
+           '''row(g, "AIOS Link", "Manage automatic sharing and device connections",
+                    v -> ConsoleActivity.openBridge(this, null));''')
+    change('SettingsActivity','row(guest, getString(R.string.clip_title), getString(R.string.clip_detail), v -> GuestClipboard.menu(this));',
+           'row(guest, "Live Clipboard", "Sync recent plain text", v -> ConsoleActivity.openBridge(this, null));')
     # External shares and the picker go through the same confirmation.
     change('InstallActivity','''super.onCreate(savedInstanceState);
         finish();''','''super.onCreate(savedInstanceState);
@@ -161,10 +175,16 @@ def overlay(app):
     change('MainActivity','super.onResume();','''super.onResume();
         if (panel != null) {
             GuestRequests.resume(this);
+            MessagePreviews.resume(this);
             FolderSync.resume(this);
         }''')
     for hook in ('onPause','onDestroy'):
-        change('MainActivity',f'protected void {hook}() {{',f'protected void {hook}() {{\n        GuestRequests.pause(this);\n        FolderSync.pause(this);')
+        change('MainActivity',f'protected void {hook}() {{',f'''protected void {hook}() {{
+        GuestRequests.pause(this);
+        MessagePreviews.pause(this);
+        SimCall.pause(this);
+        AndroidLibrary.pause(this);
+        FolderSync.pause(this);''')
     change('MainActivity','private void openCameraLink() {','''private void openCameraLink() {
         if (!getSharedPreferences("panel", MODE_PRIVATE).getBoolean(CameraLink.ENABLED, true)) {
             if (camera != null) { camera.close(); camera = null; }
@@ -172,15 +192,26 @@ def overlay(app):
         }''')
     for cls in ('GuestQuickActions','SettingsActivity'):
         change(cls,'prefs.getBoolean(QuickButton.ENABLED, false)','prefs.getBoolean(QuickButton.ENABLED, true)')
-    change('GuestQuickActions','LinearLayout navigation = row(box);','''LinearLayout shortcuts = null;
+    change('MainActivity','private android.app.PictureInPictureParams pipParams() {','''void floatSession() {
+        if (panel == null || !hasPip(this) || isFinishing() || isInPictureInPictureMode()) return;
+        try {
+            if (enterPictureInPictureMode(pipParams())) return;
+        } catch (RuntimeException unavailable) {}
+        android.widget.Toast.makeText(this, "Check picture-in-picture permission for AIOS.",
+                android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private android.app.PictureInPictureParams pipParams() {''')
+    change('GuestQuickActions','LinearLayout navigation = row(box);','''SessionDock.add(activity, box, ui.textPrimary, this::close);
+        LinearLayout shortcuts = null;
         int slot = 0;
-        for (String item : new String[]{"Phone", "Messages", "Apps", "Files", "Sync", "Device"}) {
+        for (String item : new String[]{"Apps", "Files", "Mobile data", "Bluetooth", "Sync", "Device"}) {
             if (slot % 2 == 0) shortcuts = row(box);
             TextView action = new TextView(activity);
             action.setGravity(Gravity.CENTER);
             action.setText(item); action.setTextColor(ui.textPrimary); action.setTextSize(12);
             action.setCompoundDrawablesWithIntrinsicBounds(null,
-                new Glyph(new int[]{2,11,5,4,1,12}[slot++], ui.textPrimary, dp(21)), null, null);
+                new Glyph(new int[]{5,4,8,9,1,12}[slot++], ui.textPrimary, dp(21)), null, null);
             action.setCompoundDrawablePadding(dp(3));
             action.setBackground(new RippleDrawable(ColorStateList.valueOf(0x4479b5ff),
                 background(17, 0x338f99a8, 0x20293442), null));
@@ -191,34 +222,57 @@ def overlay(app):
             shortcuts.addView(action, tile);
         }
         LinearLayout navigation = row(box);''')
+    change('GuestQuickActions',"() -> guest('W')", "() -> Connections.wifi(activity)")
+    change('MainActivity','super.onRequestPermissionsResult(request, permissions, results);',
+           '''super.onRequestPermissionsResult(request, permissions, results);
+        BluetoothAccessory.permission(this, request, results);
+        SimCall.permission(this, request, results);''')
+    for hook in ('onStop','onDestroy'):
+        change('MainActivity',f'super.{hook}();',f'BluetoothAccessory.stop(this);\n        SimCall.stop(this);\n        super.{hook}();')
+    change('MainActivity','new AudioLink();','new AudioLink(getApplicationContext());')
+    change('AudioLink','private volatile boolean running = true;', '''private final android.content.Context app;
+    AudioLink(android.content.Context app) { this.app = app; }
+    private volatile boolean running = true;''')
+    change('AudioLink','int bufFrames = Math.max(1, track.getBufferSizeInFrames());',
+           '''GuestAudio.attach(app, track);
+                int bufFrames = Math.max(1, track.getBufferSizeInFrames());''')
+    change('AudioLink','if (track != null) track.release();','if (track != null) { GuestAudio.detach(track); track.release(); }')
     change('HomeReady','if (ready) share.start();','''if (ready) {
             share.start();
             Installer.ensureLink(panel.getContext());
+            panel.post(GuestRequests::homeReady);
         }''')
-    change('Installer','private static void installHelper(Context context, Device device) {','''static void installLink(Context context) {
-        installBundled(context, Device.PHONE, "assets/link/", false);
-    }
+    # The only bundled guest client is AIOS Link. Never install a second assistant.
+    installer = (java/'Installer.java').read_text(encoding='utf-8')
+    legacy = installer[installer.index('    static void manageHelper('):installer.index('    static void shared(')]
+    if 'assets/share/' not in legacy: raise ValueError('Installer structure changed')
+    change('Installer', legacy, '''    static void installLink(Context context) { stageLink(context, false); }
+
     static void ensureLink(Context context) {
-        if (Device.current(context) == Device.PHONE)
-            installBundled(context, Device.PHONE, "assets/link/", true);
+        if (Device.current(context) == Device.PHONE) stageLink(context, true);
     }
-    private static void installHelper(Context context, Device device) {
-        installBundled(context, device, "assets/share/", false);
+
+    private static void stageLink(Context context, boolean automatic) {
+        Context c = context.getApplicationContext();
+        worker.execute(() -> {
+            if (Kernel.ended() || !Kernel.hasFirmware(c) || !HomeReady.isSince(c, 0)) {
+                if (!automatic) toast(c, "Wait for the iOS Home Screen, then retry.");
+                return;
+            }
+            try {
+                File entry = LinkPackage.queue(c, automatic);
+                if (entry == null) return;
+                boolean awake = signal(new File(entry.getParentFile(), ".wake"), (byte)'\\n');
+                if (!automatic) toast(c, awake ? "AIOS Link queued. Check the iOS Home Screen."
+                        : "AIOS Link queued. Waiting for the iOS installer.");
+            } catch (IOException | RuntimeException e) {
+                toast(c, "Could not queue AIOS Link. Retry from Apps.");
+            }
+        });
     }
-    private static void installBundled(Context context, Device device, String prefix, boolean automatic) {''')
-    # Installer's single worker serializes simultaneous HomeReady events. Record
-    # staging only, never infer successful guest installation from a queued job.
-    change('Installer','File entry = new File(inbox, InstallJobs.newId());','''android.content.SharedPreferences link =
-                      c.getSharedPreferences("link-stage", Context.MODE_PRIVATE);
-              if (automatic && (link.getInt("queued", 0) >= 2 || Kernel.ended()
-                      || !Kernel.hasFirmware(c) || !HomeReady.isSince(c, 0))) return;
-              File entry = new File(inbox, InstallJobs.newId());''')
-    change('Installer','if (GuestFiles.copy(c, "assets/share/", stage) < 2 || !stage.renameTo(entry))',
-           '''if (!inbox.getAbsoluteFile().equals(inbox.getCanonicalFile())
-                          || GuestFiles.copy(c, "assets/share/", stage) < 2 || !stage.renameTo(entry))''')
-    change('Installer','GuestFiles.copy(c, "assets/share/", stage)', 'GuestFiles.copy(c, prefix, stage)')
-    change('Installer','toast(c, c.getString(R.string.share_pending));',
-           '''if (prefix.equals("assets/link/")) link.edit().putInt("queued", 2).apply();
-                  if (!automatic) toast(c, prefix.equals("assets/link/") ? "AIOS Link queued. Check the iOS Home Screen." : c.getString(R.string.share_pending));''')
+
+''')
+    from network import network_overlay
+    network_overlay(change, java)
     shutil.copytree('src', java, dirs_exist_ok=True)
     shutil.copytree('res', app/'res', dirs_exist_ok=True)

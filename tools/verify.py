@@ -1,5 +1,6 @@
 """Check the packaged Android engine and the embedded iOS Link payload."""
 import hashlib
+import io
 import plistlib
 import struct
 import sys
@@ -47,23 +48,27 @@ def verify_link(blob):
 
 
 def verify(path, preview=False):
-    folder = 'assets/link/Payload/AIOSLink.app/'
+    folder = 'Payload/AIOSLink.app/'
     with zipfile.ZipFile(path) as apk:
         names = apk.namelist()
         require(len(names)==len(set(names)) and not apk.testzip(), 'Invalid ZIP')
         require(not any(n.endswith(('.ipsw','.keystore','.jks','.pem','.p12','.dmg')) for n in names),
                 'Unexpected firmware or key file')
-        info = plistlib.loads(apk.read(folder+'Info.plist'))
+        with zipfile.ZipFile(io.BytesIO(apk.read('assets/AIOS-Link.ipa'))) as ipa:
+            require(sorted(ipa.namelist()) == sorted(folder+n for n in ['AIOSLink','Info.plist','Icon.png'])
+                    and not ipa.testzip(), 'Invalid Link IPA contents')
+            info = plistlib.loads(ipa.read(folder+'Info.plist'))
+            require(ipa.read(folder+'Icon.png').startswith(b'\x89PNG\r\n\x1a\n'), 'Missing Link artwork')
+            verify_link(ipa.read(folder+'AIOSLink'))
         require(info['CFBundleIdentifier']=='dev.aios.link' and info['CFBundleExecutable']=='AIOSLink',
                 'Link bundle mismatch')
-        require(info['CFBundleVersion']=='2' and info['CFBundleShortVersionString']=='0.2'
+        require(not any(n.startswith('assets/share/') for n in names), 'Unexpected second assistant')
+        require(info['CFBundleVersion']=='3' and info['CFBundleShortVersionString']=='0.3'
                 and info['CFBundleURLTypes'][0]['CFBundleURLSchemes']==['aioslink'],
                 'Link update or Shortcuts registration missing')
-        require(apk.read(folder+'Icon.png').startswith(b'\x89PNG\r\n\x1a\n'), 'Missing Link artwork')
-        verify_link(apk.read(folder+'AIOSLink'))
         for name in ('LICENSE','NOTICES.txt','AIOS-CREDITS.md','daemons/idroid-installd','daemons/idroid-dns',
                      'camera/ISP.mediacapture','audio/iDroidAudio.driver/iDroidAudio',
-                     'gpu/reims-graphics.bundle/reims-graphics','share/Payload/Install.app/Install'):
+                     'gpu/reims-graphics.bundle/reims-graphics'):
             require(apk.getinfo('assets/'+name).file_size>0, 'Missing '+name)
         if not preview:
             root = 'lib/arm64-v8a/'

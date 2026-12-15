@@ -53,10 +53,22 @@ final class GuestMailbox {
         }
     }
 
-    static LiveSignal signal(Path home, Path docs) throws IOException {
+    private static void checkDocuments(Path home, Path docs) throws IOException {
         if (!docs.getParent().getParent().equals(applications(home)) || !matches(docs.getParent())
                 || !docs.getFileName().toString().equals("Documents")
                 || !Files.isDirectory(docs, NOFOLLOW_LINKS)) throw new IOException();
+    }
+
+    static boolean ready(Path home, Path docs) throws IOException {
+        checkDocuments(home,docs);
+        Path marker = docs.resolve(".aios-ready");
+        long age = System.currentTimeMillis() - Files.getLastModifiedTime(marker, NOFOLLOW_LINKS).toMillis();
+        return age >= -2000 && age <= 45000 && "dev.aios.link/3".equals(new String(read(marker, 32),
+                StandardCharsets.US_ASCII));
+    }
+
+    static LiveSignal signal(Path home, Path docs) throws IOException {
+        checkDocuments(home, docs);
         Path source = docs.resolve(LIVE);
         long modified = Files.getLastModifiedTime(source, NOFOLLOW_LINKS).toMillis();
         return new LiveSignal(new String(read(source, 37), StandardCharsets.US_ASCII), modified);
@@ -109,6 +121,7 @@ final class GuestMailbox {
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(body)) return false;
         switch (action) {
             case "dial":
+            case "call":
             case "sms":
                 return ("sms".equals(action) || body.isEmpty()) && !SmartActions.phone(target).isEmpty();
             case "web":
@@ -118,8 +131,13 @@ final class GuestMailbox {
             case "share":
             case "clipboard":
                 return target.isEmpty() && !body.isEmpty();
+            case "browse":
+                return body.isEmpty() && (target.isEmpty() || target.matches("[0-9a-f]{32}"));
+            case "files":
             case "apps":
             case "wifi":
+            case "mobile":
+            case "battery":
             case "bluetooth":
             case "audio":
                 return target.isEmpty() && body.isEmpty();
@@ -186,24 +204,50 @@ final class GuestMailbox {
     static String readRequest(Path home, Path docs, long now) throws IOException {
         if (!docs.equals(documents(home))) throw new IOException();
         Path source = docs.resolve(REQUEST);
-        if (!fresh(Files.getLastModifiedTime(source, NOFOLLOW_LINKS).toMillis(), now)) throw new IOException();
-        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(read(source, MAX_BYTES))).toString();
+        if (!Files.isRegularFile(source, NOFOLLOW_LINKS)) throw new IOException();
+        // Claim exactly one submission. A second tap may already be publishing its replacement.
+        Path claimed = home.resolve(".aios-reading-" + UUID.randomUUID());
+        Files.move(source, claimed, ATOMIC_MOVE);
+        try {
+            if (!fresh(Files.getLastModifiedTime(claimed, NOFOLLOW_LINKS).toMillis(), now)) throw new IOException();
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(read(claimed, MAX_BYTES))).toString();
+        } finally {
+            Files.deleteIfExists(claimed);
+        }
     }
 
     /** Single-slot inbox. Publish the new draft only after the entire UTF-8 payload is staged. */
     static void deliver(Path home, String text) throws IOException {
+        publish(home, documents(home), INBOX, text);
+    }
+
+    static void connection(Path home, Path docs, String summary) throws IOException {
+        if (summary == null || summary.getBytes(StandardCharsets.UTF_8).length > 512
+                || summary.split("\n",-1).length > 3) throw new IOException();
+        checkDocuments(home, docs);
+        publish(home, docs, "AIOS-network.txt", summary);
+    }
+
+    static void library(Path home, Path docs, String text) throws IOException {
+        if (text == null || text.getBytes(StandardCharsets.UTF_8).length > 8192
+                || text.split("\n",-1).length > 13) throw new IOException();
+        checkDocuments(home, docs);
+        publish(home, docs, ".aios-files", text);
+    }
+
+    private static void publish(Path home, Path docs, String name, String text) throws IOException {
         if (text == null || text.isEmpty() || text.length() > MAX_BYTES || text.indexOf('\0') >= 0
                 || !StandardCharsets.UTF_8.newEncoder().canEncode(text)) throw new IOException();
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_BYTES) throw new IOException();
-        Path docs = documents(home);
-        Path inbox = docs.resolve(INBOX);
+        Path inbox = docs.resolve(name);
         if (Files.exists(inbox, NOFOLLOW_LINKS) && !Files.isRegularFile(inbox, NOFOLLOW_LINKS))
             throw new IOException();
         Path temp = docs.resolve(".aios-" + UUID.randomUUID() + ".tmp");
         try {
             Files.write(temp, bytes, CREATE_NEW, WRITE, NOFOLLOW_LINKS);
-            if (!docs.equals(documents(home)) || !Files.isRegularFile(temp, NOFOLLOW_LINKS)) throw new IOException();
+            checkDocuments(home, docs);
+            if (!Files.isRegularFile(temp, NOFOLLOW_LINKS)) throw new IOException();
             Files.move(temp, inbox, ATOMIC_MOVE, REPLACE_EXISTING);
         } finally {
             if (Files.exists(temp, NOFOLLOW_LINKS) && docs.equals(documents(home))) Files.deleteIfExists(temp);

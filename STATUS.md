@@ -1,5 +1,32 @@
 # AIOS status
 
+## 0.3.0-alpha · 15 December 2026
+
+**Tested on Android 16 in the isolated AIOS_API36 x86-64 emulator. No physical ARM64 guest boot.** No Apple firmware was supplied or downloaded. The emulator runs the host through Android translation and the guest CPU check correctly rejects it. Android fixtures use the same packaged Link payload and simulated guest storage. See the [compatibility list](COMPATIBILITY.md) and [test commands](BUILD.md).
+
+| Area | What we verified |
+| --- | --- |
+| Install | Compared the 0.1 and 0.2 APKs with code 3. Android package, Link ID and signing certificate match. Android installed 0.3 in place over 0.2 and retained app ID and first-install time. The final installed APK hash matched the local file. No populated guest was present. |
+| Guest package | Compiled ARM64 UIKit code, verified Mach-O signature page hashes, bundle identity, IPA layout, icon and URL scheme. The APK contains only AIOS Link as its companion. The fixture checked the real installer inbox, staged bytes, permissions, wake signal, duplicate protection, replacement after a guest reset and refusal of symlinked parents. No guest launched. |
+| Calls and SMS | A synthetic guest request reached the Android SIM review dialog. The fixture checked the normalized number, cancelled, verified removal of the request and rejected a replay. The test app had no calling permission. Separately, a sample text command opened Google Dialer and Google Messages. No carrier action was taken. |
+| Previews | Tested likely secret, control-character, numeric sender, timestamp and UTF-8 handling. Tested a synthetic packet, denied delivery, NUL reset, buffer clearing and refusal of regular files on the Android preview pipe. No real notifications were read. |
+| Clipboard | Verified two-way plain text exchange through simulated guest pipes, marked sensitive clip rejection and disconnect. The iOS paste permission dialog is unverified. |
+| Read-only files | Android DocumentsUI granted a local tree. Root and nested browsing, cancellation, approval, exact 92,160-byte copy and disconnection passed. |
+| Folder sync | Manual 92,160-byte round trip passed. Automatic transfers of 92,160 and 81,920 bytes in opposite directions passed without tapping Refresh. The destination represents the guest’s file provider. iOS Files has not indexed a real copy in these tests. |
+| Networking | Switched emulator Wi-Fi → cellular → Wi-Fi → offline → Wi-Fi. Checked IPv4, DNS and runtime Wi-Fi state at each step. Offline state cleared and Android HTTPS succeeded at all four online steps. The separate Link HTTPS check has not run inside iOS. |
+| UI | Checked launcher, Apple Account handoff to Chrome, synthetic FaceTime invitation and clearing, app pins, Wi-Fi, mobile and Bluetooth controls, speaker routing dialog, motion sample and performance preferences. Reviewed light 1080 × 2400, dark 720 × 1720 at 130% font size, and recorded launcher motion. |
+| Local text suggestions | The classifier selected the expected action on 15 of 15 held-out examples. These examples are a regression check. Everyday accuracy is unknown. |
+
+[Setup](docs/screens/setup.png) · [Device controls](docs/screens/device.png) · [Motion sample](docs/screens/motion.png) · [Draft using a fictional number](docs/screens/phone.png)
+
+### Release identity
+
+- Package `dev.aios.mobile` · version code 3 · development signature
+- APK SHA-256 `37587b9247cb5fc5b5d5ac247590501cb58a2310c7d3385cdb5e7daf1c18e691`
+- Signing certificate SHA-256 `fdbbce4ea739e933193d097f34e0ed80b712fda251a6ad63cf70d060dc571453`
+- Bundled companion `dev.aios.link` · version 0.3 · build 3
+- Embedded IPA SHA-256 `c1b9fc248588e1e4f1d8cbc243551095bca8c5fa8ec70f9d01c43c34687d3437`
+
 ## 0.2.0-alpha · 15 December 2026
 
 **Android upgrade and simulated integration tests passed. Physical iOS operation is unverified.** The test environment was the isolated AIOS_API36 x86-64 Android 16 emulator. It can translate the Android package but AIOS rejects it for an iOS boot. No Apple firmware was supplied or downloaded.
@@ -51,11 +78,11 @@ The emulator's ARM translator initially met a loose ABI check. AIOS now checks f
 
 Use a spare supported ARM64 phone and firmware authorized for this use. Keep a record of the phone model, Android build, kernel, RAM, available storage, GPU and driver. Avoid publishing identifiers, logs or account details.
 
-1. On a backed-up 0.1 installation, verify user data and guest settings survive an update. Check the existing guest launches without a firmware reinstall and the new Link build appears once. On a fresh device, confirm the setup guide detects the device correctly. Test interrupted setup and recovery before measuring the first and subsequent boots to an interactive Home Screen.
+1. On a backed-up 0.1 or 0.2 installation, verify user data and guest settings survive an update. Check the existing guest launches without a firmware reinstall and the new Link build appears once. On a fresh device, confirm the setup guide detects the device correctly. Test interrupted setup and recovery before measuring the first and subsequent boots to an interactive Home Screen.
 2. Open AIOS Link in iOS. Verify both directions with a Unicode note, then reject a paste, try a long draft and check that stale requests are ignored. Confirm that returning from Android does not restart the session.
-3. Verify the number and message body in the system handlers. Confirm cancellation first. Use a consenting test recipient for any live carrier test.
+3. Verify the number and message body in the system handlers. Confirm cancellation first. Use a consenting test recipient for any live carrier test. Verify opt-in message previews appear only in active Link, disappear on lock and stop after permission removal.
 4. Compare checksums after a file round trip. Test duplicate names, interrupted copies, contact import, and a permitted IPA. Never assume a queued install succeeded.
-5. Check camera permission recovery, preview, capture, orientation, haptics, headset output, Wi-Fi changes, lock, background and return. Test the accessibility shortcut and TalkBack on the target phone.
+5. Check camera permission recovery, preview, capture, orientation, haptics, headset playback, an LE battery reading, guest HTTPS on Wi-Fi and cellular, lock, background and return. Test the accessibility shortcut and TalkBack on the target phone.
 6. Compare adaptive, responsive and manual modes under the same workload. Record boot times, frame pacing, RAM, heat and battery over repeated 30-minute runs before drawing speed or stability conclusions.
 
 Physical-device testing, TalkBack, VoiceOver, live guest calls and messages, Apple services and sustained performance remain unverified. See [BUILD.md](BUILD.md) for reproducible Android tests.

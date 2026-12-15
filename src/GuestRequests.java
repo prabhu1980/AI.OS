@@ -20,13 +20,22 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Monitor only the foreground iPhone session. Guest requests always require Android review. */
+/** Track the foreground iPhone session. Only explicit, validated requests launch Android controls. */
 final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListener {
     private static GuestRequests current;
+    private static volatile long lastContact;
+    static String status(Context c) {
+        if (lastContact > 0 && android.os.SystemClock.elapsedRealtime() - lastContact < 45000)
+            return "AIOS Link responded recently";
+        if (c.getSharedPreferences("link-stage",0).getInt("queued",0) >= 3)
+            return "Link queued · Open AIOS Link in iOS to connect";
+        return "AIOS Link installs after iOS reaches Home";
+    }
     private final MainActivity panel;
     private final HandlerThread thread = new HandlerThread("AIOS handoff");
     private final Handler worker;
     private final Path home;
+    private final Connections.Watch routes;
     private final ViewTreeObserver focus;
     private volatile boolean closed;
     private FileObserver appsWatch, docsWatch;
@@ -72,6 +81,13 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         if (current != null) current.checkClipboard();
     }
 
+    static void homeReady() {
+        GuestRequests session = current;
+        if (session != null) session.worker.post(() -> {
+            if (!session.closed && session.documents == null) session.rediscover();
+        });
+    }
+
     /** Run on a worker. Success means staged in the guest inbox, not read or pasted. */
     static boolean deliver(Context c, String text) {
         if (Device.current(c) != Device.PHONE) return false;
@@ -90,6 +106,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         focus.addOnWindowFocusChangeListener(this);
         thread.start();
         worker = new Handler(thread.getLooper());
+        routes = new Connections.Watch(panel, () -> worker.post(this::network));
         listen();
         worker.post(this::discover);
     }
@@ -110,6 +127,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
 
     private void close() {
         closed = true;
+        routes.close();
         listen();
         GuestClipboard.livePause();
         if (focus.isAlive()) focus.removeOnWindowFocusChangeListener(this);
@@ -121,10 +139,25 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         });
     }
 
+    private final Runnable heartbeat = this::network;
+    private void network() {
+        worker.removeCallbacks(heartbeat);
+        if (closed || documents == null) return;
+        try {
+            boolean active = GuestMailbox.ready(home, documents);
+            if (!active) return;
+            GuestMailbox.connection(home, documents, Connections.summary(panel));
+            lastContact = android.os.SystemClock.elapsedRealtime();
+        } catch (IOException | RuntimeException unavailable) {
+            return; // Dormant until the next Link activation.
+        }
+        // Link renews its marker while visible. No polling while it is away.
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         if (!focused) GuestClipboard.livePause();
         if (focused && !closed) worker.post(() -> {
-            if (documents != null) { read(); checkClipboard(); }
+            if (documents != null) { network(); read(); checkClipboard(); }
             else rediscover();
         });
     }
@@ -168,6 +201,8 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
                 } else if (!appDirectory && GuestMailbox.REQUEST.equals(name)) {
                     worker.removeCallbacks(arrival);
                     worker.postDelayed(arrival, 80);
+                } else if (!appDirectory && ".aios-ready".equals(name)) {
+                    worker.post(heartbeat);
                 } else if (!appDirectory && GuestMailbox.LIVE.equals(name)) {
                     checkClipboard();
                 }
@@ -194,6 +229,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
             if (appsWatch == null) appsWatch = watch(GuestMailbox.applications(home), true);
             documents = GuestMailbox.documents(home);
             docsWatch = watch(documents, false);
+            network();
             read();
             checkClipboard();
         } catch (IOException | RuntimeException absent) {

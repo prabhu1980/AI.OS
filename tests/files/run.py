@@ -1,4 +1,4 @@
-"""Run from the repository root with python tests/files/run.py emulator-5582 [--sync].
+"""Run with python tests/files/run.py emulator-5582 [--sync | --library] or --compile-only.
 
 Requires ANDROID_HOME (SDK 36, build-tools 36.0.0), JAVA_HOME (17+) and an
 unlocked, disposable English emulator with the stock Android document picker.
@@ -37,6 +37,7 @@ def build(work, sdk, exe, package):
     run(jdk / ("javac" + exe), "--release", "8", "-encoding", "UTF-8", "-d", classes,
         "-cp", jar, Path(__file__).with_name("FilesActivity.java"), root / "src/GuestFolder.java",
         root / "src/FilePanel.java", root / "src/Glyph.java",
+        root / "src/AndroidLibrary.java", root / "src/GuestMailbox.java", root / "src/SmartActions.java",
         root / "src/FolderSyncPlan.java", root / "src/FolderSync.java")
     run(jdk / ("jar" + exe), "cf", work / "code.jar", "-C", classes, ".")
     run(jdk / ("java" + exe), "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8", "--lib", jar,
@@ -50,13 +51,19 @@ def build(work, sdk, exe, package):
     return apk
 
 
-def test(work, serial, sync=False):
-    if not re.fullmatch(r"emulator-\d+", serial):
+def test(work, serial, sync=False, library=False):
+    if sync and library:
+        raise ValueError("Use separate runs for sync and read-only browsing")
+    if serial != "--compile-only" and not re.fullmatch(r"emulator-\d+", serial):
         raise ValueError("Only use a disposable emulator")
     sdk = Path(os.environ["ANDROID_HOME"])
     ext = ".exe" if os.name == "nt" else ""
     adb = [sdk / ("platform-tools/adb" + ext), "-s", serial]
     package = "dev.aios.filesfixture"
+    if serial == "--compile-only":
+        build(work, sdk, ext, package)
+        print("PASS compiled and signed files fixture")
+        return
     filename = "aios-" + secrets.token_hex(4) + ".txt"
     download = "/sdcard/Download/" + filename
     guest = ("files/root/private/var/mobile/Containers/Shared/AppGroup/"
@@ -86,7 +93,7 @@ def test(work, serial, sync=False):
             if attempt == 0:
                 print("Waiting for", label, {e.get("package") for e in view.iter("node")}, flush=True)
             for node in view.iter("node"):
-                if node.get("text", "").casefold() != label.casefold():
+                if " ".join(node.get("text", "").split()).casefold() != " ".join(label.split()).casefold():
                     continue
                 owner = node.get("package", "")
                 if owner not in {package, "com.android.documentsui", "com.google.android.documentsui"}:
@@ -106,14 +113,81 @@ def test(work, serial, sync=False):
                         break
         raise AssertionError("Missing Android control or status: " + label)
 
+    def listing(status, expected):
+        mailbox = ("files/root/private/var/mobile/Containers/Data/Application/"
+                   "22222222-3333-4444-5555-666666666666/Documents/.aios-files")
+        for _ in range(32):
+            time.sleep(0.25)
+            try:
+                data = run(*adb, "exec-out", "run-as", package, "cat", mailbox)
+            except subprocess.CalledProcessError:
+                continue  # First reply has not been published yet.
+            lines = data.decode().splitlines()
+            if not lines or lines[0] != status:
+                continue
+            if len(data) > 8192 or len(lines) > 13:
+                raise AssertionError("Oversized listing")
+            rows = [line.split("\t") for line in lines[1:]]
+            if any(len(row) != 3 or not re.fullmatch("[0-9a-f]{32}", row[1]) for row in rows):
+                raise AssertionError("Invalid opaque token or label")
+            if len(rows) != len(expected) or {(row[0], row[2]) for row in rows} != expected:
+                raise AssertionError("Unexpected files or navigation")
+            print("PASS", status, flush=True)
+            return
+        raise AssertionError("Missing listing: " + status)
+
+    def browse():
+        child = folder + "/Samples"
+        source = child + "/payload.bin"
+        dest = guest.rsplit("/", 1)[0] + "/payload.bin"
+        run(*adb, "shell", "mkdir", child)
+        try:
+            run(*adb, "push", fixture, source)
+            run(*adb, "shell", "am", "start", "-W", "-n", package + "/dev.aios.mobile.FilesActivity",
+                "--es", "testFolder", tree, "--ez", "library", "true")
+            find("Choose a folder to browse in iOS")
+            find(tree, tap=False)
+            find("Use this folder")
+            find("Allow")
+            find("Connect")
+            find("Browse root")
+            find("Read only", tap=False)
+            listing(tree + " · Page 1", {("d", "Refresh"), ("d", "Samples")})
+            find("Open subfolder")
+            rows = {("d", "Refresh"), ("d", "Up one folder"), ("f", "payload.bin")}
+            listing("Samples · Page 1", rows)
+            find("Request copy")
+            find("Cancel")
+            listing("Copy cancelled.", rows)
+            if run(*adb, "exec-out", "run-as", package, "find", "files", "-name", "payload.bin").strip():
+                raise AssertionError("Cancellation left a guest copy")
+            find("Request copy")
+            find("Copy")
+            listing("Copied to Files → On My iPhone → AIOS.", rows)
+            if run(*adb, "exec-out", "run-as", package, "cat", dest) != payload:
+                raise AssertionError("Guest copy differs")
+            if run(*adb, "exec-out", "cat", source) != payload:
+                raise AssertionError("Android source changed")
+            print("PASS read-only folder copy", len(payload), "bytes")
+            find("Disconnect read-only folder Documents/" + tree)
+            find("Browse root")
+            find("No grant", tap=False)
+            listing("Choose a read-only Android folder in AIOS → Files.", set())
+        finally:
+            run(*adb, "shell", "rm", "-f", source)
+            run(*adb, "shell", "rmdir", child)
+
     if package.encode() in run(*adb, "shell", "pm", "list", "packages", package):
         raise ValueError("The test app is already installed. Use a clean emulator.")
     apk = build(work, sdk, ext, package)
     run(*adb, "install", "--no-incremental", apk)
     try:
-        if sync:
+        if sync or library:
             run(*adb, "shell", "mkdir", folder)
             made = True
+        if library:
+            browse()
+            return
         run(*adb, "push", fixture, download)
         run(*adb, "shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
             "-d", "file://" + download)
@@ -149,13 +223,15 @@ def test(work, serial, sync=False):
             find("Disconnect folder")
             find("Set up folder sync", tap=False)
     finally:
-        run(*adb, "shell", "rm", "-f", download)
+        if not library:
+            run(*adb, "shell", "rm", "-f", download)
         run(*adb, "uninstall", package)
         if made:
-            run(*adb, "shell", "rm", "-f", folder + "/" + filename, folder + "/second.txt")
+            if sync:
+                run(*adb, "shell", "rm", "-f", folder + "/" + filename, folder + "/second.txt")
             run(*adb, "shell", "rmdir", folder)
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="aios-docs-") as sandbox:
-        test(Path(sandbox), sys.argv[1], "--sync" in sys.argv[2:])
+        test(Path(sandbox), sys.argv[1], "--sync" in sys.argv[2:], "--library" in sys.argv[2:])

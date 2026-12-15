@@ -2,62 +2,53 @@
 <h1 align="center">AIOS</h1>
 <p align="center">An experimental iOS environment for ARM64 Android.<br>Made in India 🇮🇳 with ❤️ by Purpledrops</p>
 
-**Version 0.2.0-alpha targets one configuration, iOS 27.2.1 on the iPhone 14 profile.** The Android application and the native ARM64 guest client build successfully. Android interactions and simulated guest exchanges have passed tests. **A real iOS boot and end-to-end guest operation have not yet been verified for this fork.**
+**The goal is to use an iOS app on the Android phone that already holds your files, phone number and internet connection.** Save a document on Android, work on it in an iOS app, then pick up the result on Android without emailing it to yourself.
 
-[Experimental release](https://github.com/prabhu1980/AIOS/releases/tag/v0.2.0-alpha) · [Watch the launcher animation](https://github.com/prabhu1980/AIOS/releases/download/v0.2.0-alpha/AIOS-animation.mp4) · [Test evidence](STATUS.md) · [Build instructions](BUILD.md) · [Developer credits](CREDITS.md)
+**0.3.0-alpha is for testing.** The APK includes a native ARM64 iOS app called **AIOS Link**. The Android side and simulated guest transfers passed tests. We have **not verified an iOS boot on a physical ARM64 phone**. Apple’s Phone, Messages, iCloud sign-in and App Store do not work in this environment.
+
+[Download ARM64 APK](https://github.com/prabhu1980/AIOS/releases/download/v0.3.0-alpha/AIOS-v0.3.0-alpha-arm64.apk) · [Release and checksums](https://github.com/prabhu1980/AIOS/releases/tag/v0.3.0-alpha) · [What works and what’s missing](COMPATIBILITY.md) · [Test evidence](STATUS.md) · [Build](BUILD.md) · [Credits](CREDITS.md)
 
 <p align="center">
-  <img src="docs/screens/home.png" width="30%" alt="AIOS launcher on an Android emulator">
-  <img src="docs/screens/phone.png" width="30%" alt="Review the phone number and message">
-  <img src="docs/screens/sync.png" width="30%" alt="Automatic sharing options">
+  <img src="docs/screens/home.png" width="30%" alt="AIOS home and device requirements">
+  <img src="docs/screens/files.png" width="30%" alt="Folder permissions and file sharing on Android">
+  <img src="docs/screens/sync.png" width="30%" alt="Clipboard and message preview settings">
 </p>
 
-These are captures of the Android interface on an Android 16 emulator using an example number and simulated storage. No iOS boot is pictured.
+The screenshots and [launcher animation](https://github.com/prabhu1980/AIOS/releases/download/v0.3.0-alpha/AIOS-animation.mp4) show the Android host on a test emulator. Its CPU fails the guest boot check by design.
+
+## What to try in AIOS Link
+
+**Files** — On Android open **AIOS → Files → Choose a folder to browse in iOS**. Grant read access to a folder containing test files. In the guest, initialize **On My iPhone** in Files, then open **AIOS Link → Files → Browse Android files**. Pick a document and approve its copy. Look for it in **Files → On My iPhone → AIOS**. For automatic transfers in both directions, set up a separate sync folder. The Android originals in your read-only folder stay unchanged.
+
+**Call & text** — Select a contact inside Link or enter a number. Tap **Call with SIM**, review the number on Android and confirm. Alternatively open the dialer. **Messages** prepares a draft in the Android messaging app. For incoming previews, opt in under **AIOS → AIOS Link → Message previews** and grant notification access. Previews expire after 30 seconds. There is no SMS history import.
+
+**Devices** — Link can request Android Wi-Fi, mobile data, Bluetooth pairing and audio controls. A separate **Test iOS internet** action checks HTTPS from the guest. The Android connection indicator alone cannot confirm guest connectivity. Enable Live Clipboard here and on Android to sync recent plain text when you return to Link.
+
+An iOS Shortcut can use `aioslink://call?number=%2B12025550178` or `aioslink://sms?number=%2B12025550178&body=Hello`. Shortcuts open Android’s dialer or composer. They cannot place a direct call or send a message.
+
+## Install or update
+
+1. Use a spare high-end ARM64 Android phone with LSE atomics. Aim for at least 8 GB RAM and 50 GB free for setup. Check [upstream requirements](https://github.com/tiann/iDroid/blob/v0.8/KNOWN-ISSUES.md). Avoid running multiple copies of the engine.
+2. Check the APK digest against the release checksums. This is a development-signed build. **Updating from 0.1 or 0.2?** Back up important data, shut down the guest, install the new APK over the existing app and choose **Update**. Keep the existing app and storage. Stop if Android reports a signing conflict. A populated guest upgrade is unverified.
+3. For a new installation, open **Start here**. The target is the runtime’s iPhone 14 profile (`iPhone14,7`, iOS 27.2.1, build `24B156`). No Apple software is included. Review [Apple’s software licence agreements](https://www.apple.com/legal/sla/) and use only software you have permission to run. AIOS grants no additional rights.
+4. A configured installation can resume directly. After the guest reports Home ready, AIOS queues Link automatically. This updates the companion and leaves the iOS version alone. If Link is missing, use **Apps → Install or update AIOS Link**. There is no separate Android assistant to download. Other installed apps are left in place.
 
 ## How it works
 
-AIOS is an independent modification of [iDroid v0.8 by tiann and contributors](https://github.com/tiann/iDroid/tree/v0.8). Their **ikernel** implements the kernel interfaces expected by iOS user-space programs. Those ARM64 programs run in Android-hosted processes. Android retains its kernel, process management, cellular service and radio controllers. The APK includes the compatibility engine and guest tools. It does not include Apple firmware, emulate an Apple CPU or require a paired iPhone.
+AIOS is an independent modification of [iDroid v0.8 by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Their **ikernel** implements the kernel interfaces expected by ARM64 iOS user-space programs. Android owns the kernel, permissions, SIM and radios. AIOS adds its own UIKit client, a local exchange with Android, device controls and a launcher. No second phone or remote streaming service is used.
 
-On a configured phone the launcher opens the existing iOS session directly. The small session menu opens Android Phone, Messages, Apps, Files, Sync or Device. Return from the Android app to continue in the guest. A fresh or unsupported device shows the setup screen. Tap the logo to replay its animation. Android’s reduced-motion setting suppresses the animation.
+AIOS also offers Android app pins, a floating session where supported, and a small offline classifier that suggests actions for text you select or share. Try “Text +12025550142 Running late”. The Adaptive profile adjusts for memory and heat. No measured speed advantage is claimed. See [the feature plan](PLAN.md) and [integration details](INTEGRATION.md).
 
-## What AIOS adds
-
-| Task | How it works |
-| --- | --- |
-| Calls and messages | AIOS Link opens the Android dialer or SMS composer with the validated number and draft. Android handles the final call or send. The launcher also opens Phone and Messages directly. No guest cellular modem, iMessage, outgoing SMS permission or inbox import. |
-| Clipboard | Enable Live Clipboard once on each side. Recent plain text syncs automatically while the iOS Link app is active and AIOS has focus. Return to Link within 60 seconds after copying. Up to 4,087 UTF-8 bytes. The separate inbox accepts one 16 KiB draft and replaces the previous one. |
-| Files | Give AIOS one local Android folder and it copies new files both ways while the app is in use. Subsequent edits get versioned copies. No automatic deletion. Manual file and vCard transfers are available in Files. |
-| Apps and text | Search Android launcher apps, pin up to eight, install permitted unencrypted IPA or TIPA packages and share selected text to AIOS. A small offline Naive Bayes classifier suggests an action. Try “Text +12025550142 Running late”. |
-| Network, sound and appearance | The runtime follows Android networking, media routing and volume. Language, region, clock format, appearance and accessibility preferences are reconciled at boot. The panel follows phone brightness by default. Wi-Fi, Bluetooth and audio actions go to Android controls. Bluetooth pairing stays with Android. |
-| Hardware | Camera permission and lens checks, motion readings with a startup fallback for rotation, haptic test, battery and session diagnostics. |
-| Performance | Adaptive considers RAM, heat and Battery Saver. Responsive prefers 2× rendering and requests low-latency display and touch handling on compatible devices. Changing 3× to 2× reduces the pixel count by 56% at equal logical width. Actual speed depends on hardware. Developer options diagnostics are read-only. The optional accessibility button opens Sync. |
-
-### Comparison and attribution
+## How AIOS differs
 
 [iDroid](https://github.com/tiann/iDroid/releases/tag/v0.8) supplies the native compatibility kernel, firmware preparation, GPU integration, guest panel, device links, installer and original clipboard transport. AIOS builds on that work with the workflows above. The graphics integration depends on [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and [metal2vulkan](https://github.com/steelbrain/metal2vulkan).
 
 [Alper Samur's ASoftware iOS](https://github.com/alpersamur3/asoft-ios-android) is an independent reference with multiple guest versions and optional rooted operation. AIOS focuses on one non-root phone profile and direct handoffs to Android. No ASoftware code is included. There is no comparative speed or compatibility benchmark yet.
 
-## Updating from 0.1.0-alpha
+## Privacy
 
-[Download the 0.2.0-alpha ARM64 APK](https://github.com/prabhu1980/AIOS/releases/download/v0.2.0-alpha/AIOS-v0.2.0-alpha-arm64.apk) from the official release. Back up important data, shut down iOS and install over the existing AIOS app. **Choose Update. Do not uninstall or clear storage.** If Android reports a signature conflict, stop and check the package and signer against [STATUS.md](STATUS.md). Locally signed forks may use a different certificate.
+The guest shares the Android app sandbox. Install trusted software and use test data. Avoid credentials and confidential material. Android notification access is broad. AIOS filters for new eligible previews from the default messaging app while Link is active and the phone is focused and unlocked. Revoke the permission in Android Settings when finished. Clipboard and preview filters can miss secrets. File copies remain when you disconnect a folder. A request interrupted before processing may leave its last contents on disk.
 
-The update keeps the Android package and guest storage path. The Android installation and saved preferences survived the emulator upgrade. A populated iOS installation has not been tested on a physical phone. AIOS Link 0.2 is queued once after the guest reports Home ready. This step updates the companion, not the installed iOS version. If it is missing, use **Apps → Install or update AIOS Link**.
+Apple account creation, web iCloud and joining a FaceTime invitation use a separate Android browser. Those browser sessions cannot enable native Apple services. See the [compatibility list](COMPATIBILITY.md) before installing.
 
-## Try the alpha
-
-1. Use a spare ARM64 Android phone with LSE atomics, preferably 8 GB RAM or more and 50 GB free for setup. The engine checks kernel features and GPU support. See [upstream compatibility notes](https://github.com/tiann/iDroid/blob/v0.8/KNOWN-ISSUES.md). Do not run two copies of the engine at once.
-2. Obtain the APK from the release and verify its SHA-256 against the release checksums. This is a development-signed test build. Open AIOS and check the requirements. The console and Android-side features can be tested independently.
-3. **Check your rights before using firmware.** Apple's [software licence agreements](https://www.apple.com/legal/sla/) govern Apple software and may restrict use to Apple-branded hardware. AIOS grants no permission to run it. Only proceed with material you are authorized to use. No firmware is supplied with this project.
-4. For an authorized configuration, follow the device-specific setup guide. It checks memory, storage, background processes and graphics. Use the appropriate local IPSW or the guide's separate download. Review any system-wide changes before accepting them.
-5. In the session menu open **Sync → Live Clipboard**. Open **AIOS Link** in the guest, enable Live Clipboard once and accept any iOS paste prompts. For manual clipboard tools only, the original iDroid Assistant is available under Apps.
-6. In iOS Files, initialize **On My iPhone** if needed. Under **Files → Set up folder sync**, grant access to a dedicated empty local folder or one named AIOS. Everything eligible in this folder can reach the guest. **Disconnect folder** stops sync. See [integration details](INTEGRATION.md) for size and conflict limits.
-7. An iOS Shortcut can use the Open URLs action to prepare a call with `aioslink://call?number=%2B12025550178` or an SMS with `aioslink://sms?number=%2B12025550178&body=Hello`. Android opens the corresponding system app. Verify the recipient before confirming.
-
-## Privacy and limits
-
-The guest and the Android host process share the AIOS app sandbox. **Use trusted packages and test data.** Keep passwords, financial apps, private account credentials and confidential material out of this experimental environment. Android SMS, call logs and contacts are not bulk imported. The accessibility service is optional. Automatic clipboard exchange stops when the session loses focus. It skips Android-marked sensitive clips, likely passwords and verification codes, stale events and simultaneous edits. Filtering is best effort. iOS does not label every sensitive item. Disable Live Clipboard before handling secrets. Automatic clipboard payloads travel through local pipes.
-
-The Link request file can retain the latest draft or target until another request replaces it. The Android side remembers up to 256 request identifiers to reject repeats. File copies remain until you remove them. Review logs before sharing them. App installation does not unlock encrypted App Store software, Apple services or hardware entitlements.
-
-GPL-3.0-or-later, subject to individual component notices. See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md). This project has no affiliation with Apple, Google or the upstream developers.
+GPL-3.0-or-later, subject to individual component notices. See [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md). AIOS is independent of Apple, Google and the upstream projects.

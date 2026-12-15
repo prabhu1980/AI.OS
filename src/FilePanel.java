@@ -167,7 +167,8 @@ final class FilePanel {
         bind();
     }
 
-    private void pick() {
+    void pick() {
+        if (busy()) return;
         launch(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK);
     }

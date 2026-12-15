@@ -75,7 +75,7 @@ final class HardwarePanel {
 
         LinearLayout capture = section();
         camera = new Switch(a);
-        camera.setText("iOS camera");
+        camera.setText("Camera on next boot");
         camera.setTextSize(18);
         camera.setTextColor(ink());
         camera.setTypeface(Typeface.DEFAULT_BOLD);
@@ -196,7 +196,7 @@ final class HardwarePanel {
         String status = !enabled ? "Off for the next iOS boot."
                 : permitted ? "Access granted. Restart iOS after changing this switch."
                 : denied ? "Access denied. Retry or allow Camera in settings."
-                : "Allow access for foreground iOS apps.";
+                : "Android permission needed for iOS apps to use the camera.";
         access.setText(status);
         allow.setText(denied ? "Retry permission" : "Allow camera");
         allow.setVisibility(needed ? View.VISIBLE : View.GONE);

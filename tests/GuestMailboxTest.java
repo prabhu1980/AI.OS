@@ -3,6 +3,7 @@ package dev.aios.mobile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -37,9 +38,17 @@ public final class GuestMailboxTest {
         check(GuestMailbox.valid(id, "sms", "+1 202 555 0178", "Hello"));
         check(GuestMailbox.valid(id, "web", "https://example.org/a", ""));
         check(GuestMailbox.valid(id, "share", "", "नमस्ते"));
-        for (String action : new String[]{"apps", "wifi", "bluetooth", "audio"})
+        for (String action : new String[]{"apps", "wifi", "mobile", "battery", "bluetooth", "audio"})
             check(GuestMailbox.valid(id, action, "", ""));
         check(!GuestMailbox.valid(id, "wifi", "x", ""));
+        check(GuestMailbox.valid(id, "call", "2025550148", ""));
+        check(!GuestMailbox.valid(id, "call", "*#06#", ""));
+        check(!GuestMailbox.valid(id, "call", "2025550148", "no"));
+        check(GuestMailbox.valid(id, "files", "", ""));
+        check(GuestMailbox.valid(id, "browse", "", ""));
+        check(GuestMailbox.valid(id, "browse", "0123456789abcdef0123456789abcdef", ""));
+        check(!GuestMailbox.valid(id, "browse", "../a", ""));
+        check(!GuestMailbox.valid(id, "browse", "", "foo"));
         check(!GuestMailbox.valid("invalid", "sms", "2025550148", ""));
         check(!GuestMailbox.valid(id, "dial", "*#06#", ""));
         check(!GuestMailbox.valid(id, "web", "intent://host", ""));
@@ -91,15 +100,22 @@ public final class GuestMailboxTest {
             long now = System.currentTimeMillis();
             write(request, draft);
             check(GuestMailbox.readRequest(home, docs, now).equals(draft));
+            check(!Files.exists(request));
+            write(request, draft);
             Files.setLastModifiedTime(request, FileTime.fromMillis(now - 91_000));
             reject(() -> GuestMailbox.readRequest(home, docs, now));
+            check(!Files.exists(request));
+            write(request, draft);
             Files.setLastModifiedTime(request, FileTime.fromMillis(now + 10000));
             reject(() -> GuestMailbox.readRequest(home, docs, now));
             Files.write(request, new byte[16385]);
             reject(() -> GuestMailbox.readRequest(home, docs, now));
             Files.write(request, new byte[]{(byte) 0xC0});
             reject(() -> GuestMailbox.readRequest(home, docs, now));
-            Files.delete(request);
+            check(!Files.exists(request));
+            try (DirectoryStream<Path> claims = Files.newDirectoryStream(home, ".aios-reading-*")) {
+                check(!claims.iterator().hasNext());
+            }
             try {
                 Files.createSymbolicLink(request, inbox);
             } catch (IOException | UnsupportedOperationException unsupported) {

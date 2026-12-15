@@ -20,8 +20,8 @@ import java.util.Locale;
 
 /** Android entry and foreground review surface. The actual iOS screen is MainActivity. */
 public final class ConsoleActivity extends Activity {
-    private static final int HOME=0, SYNC=1, PHONE=2, DEVICE=3, FILES=4, APPS=5, HARDWARE=6, ABOUT=7, TEXT=8;
-    private static final String[] TITLES={"AIOS","Sync","Phone & messages","Device","Files","Apps","Hardware","About AIOS","Text actions"};
+    private static final int HOME=0, SYNC=1, PHONE=2, DEVICE=3, FILES=4, APPS=5, HARDWARE=6, ABOUT=7, TEXT=8, SETUP=9, FACETIME=10, SUPPORT=11;
+    private static final String[] TITLES={"AIOS","Sync","Phone & messages","Device","Files","Apps","Hardware","About AIOS","Text actions","Start here","FaceTime","Compatibility"};
     private static final int MATCH=-1, WRAP=-2, BLUE=0xff2856d6;
     private static final String OPEN="dev.aios.mobile.OPEN";
     private int page, background, ink, dim, surface, accent, tint;
@@ -34,6 +34,11 @@ public final class ConsoleActivity extends Activity {
     private PhonePanel phone;
     private HardwarePanel hardware;
     private FilePanel files;
+    private FirstRun first;
+    private Connections.Watch monitor;
+    private String invitation;
+    private TextView linkState;
+    private static final String PICK_FROM_GUEST="dev.aios.mobile.GUEST_FILES";
     private TextView routes, resources, conditions, policy, result, developer, clipboard;
     private final BootDiagnostics diagnostics = new BootDiagnostics();
     private EditText editor;
@@ -42,20 +47,13 @@ public final class ConsoleActivity extends Activity {
 
     static void fromPanel(MainActivity a,String item) {
         switch(item) {
-            case "Phone": systemPhone(a,false); break;
-            case "Messages": systemPhone(a,true); break;
             case "Files": open(a,FILES,null); break;
+            case "Mobile data": Connections.mobile(a); break;
+            case "Bluetooth": Connections.bluetooth(a); break;
             case "Apps": open(a,APPS,null); break;
             case "Device": open(a,DEVICE,null); break;
             default: open(a,SYNC,null);
         }
-    }
-    private static void systemPhone(Activity a,boolean sms) {
-        try {
-            Intent i=sms ? Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MESSAGING)
-                         : new Intent(Intent.ACTION_DIAL);
-            a.startActivity(i);
-        }catch(ActivityNotFoundException|SecurityException e){open(a,PHONE,null);}
     }
     static void openBridge(Context c,String text) {open(c,text==null?SYNC:TEXT,text);}
     // Only the validated, focused guest mailbox invokes this entry point. Exported
@@ -66,12 +64,23 @@ public final class ConsoleActivity extends Activity {
         if(lock==null||lock.isKeyguardLocked())return;
         try {
             switch(action) {
+                case "call": SimCall.review(a,target); break;
+                case "files":
+                    a.startActivity(new Intent(a,ConsoleActivity.class).setAction(PICK_FROM_GUEST)
+                        .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    break;
+                case "browse": AndroidLibrary.request(a,target); break;
+                case "battery": BluetoothAccessory.choose(a); break;
+                case "mobile": Connections.mobile(a); break;
                 case "dial": case "sms": PhonePanel.openGuest(a,action,target,body); break;
                 case "apps": open(a,APPS,null); break;
                 case "wifi": Connections.wifi(a); break;
                 case "bluetooth": Connections.bluetooth(a); break;
                 case "audio": Connections.audio(a); break;
                 case "web":
+                    if("facetime.apple.com".equalsIgnoreCase(Uri.parse(target).getHost())){
+                        open(a,FACETIME,FaceTimeInvite.find(target));break;
+                    }
                     SmartActions.Suggestion link=SmartActions.suggest(target);
                     if("web".equals(link.kind)&&target.equals(link.target))PhonePanel.dispatch(a,link);
                     break;
@@ -160,16 +169,24 @@ public final class ConsoleActivity extends Activity {
     private void accept(Intent i) {
         try {
             String action=i.getAction();
-            if (OPEN.equals(action)) {
+            if(PICK_FROM_GUEST.equals(action)){
+                render(FILES);
+                if(Kernel.started()&&!Kernel.ended())files.pick();
+            }else if (OPEN.equals(action)) {
                 int dest=i.getIntExtra("page",HOME);
                 if(dest<0||dest>=TITLES.length) dest=HOME;
                 String text=i.getStringExtra("text");
                 if(text!=null && text.length()>16384)throw new IllegalArgumentException();
+                if(dest==FACETIME){invitation=FaceTimeInvite.find(text);scrub(i);}
                 if(dest==TEXT && text!=null)receive(text);else render(dest);
             } else if(Intent.ACTION_SEND.equals(action)||Intent.ACTION_SEND_MULTIPLE.equals(action)
                     ||Intent.ACTION_PROCESS_TEXT.equals(action)) {
                 String value=GuestRequests.incomingDraft(i);
-                if(value!=null && !i.hasExtra(Intent.EXTRA_STREAM)) receive(value);
+                if(value!=null && !i.hasExtra(Intent.EXTRA_STREAM)){
+                    if(value.toLowerCase(Locale.ROOT).contains("facetime.apple.com")){
+                        invitation=FaceTimeInvite.find(value);scrub(i);render(FACETIME);
+                    }else receive(value);
+                }
                 else if(i.hasExtra(Intent.EXTRA_STREAM) || (i.getClipData()!=null &&
                         i.getClipData().getItemCount()>0 && i.getClipData().getItemAt(0).getUri()!=null)) {
                     render(FILES); files.accept(i);
@@ -180,6 +197,10 @@ public final class ConsoleActivity extends Activity {
         } catch(RuntimeException invalid) {
             render(HOME); notice("Could not open that request. Try sharing the item again.");
         }
+    }
+    private void scrub(Intent i){
+        i.replaceExtras((Bundle)null);i.setClipData(null);i.setData(null);
+        setIntent(new Intent(this,ConsoleActivity.class));
     }
     private void receive(String text) {
         render(TEXT);
@@ -219,16 +240,25 @@ public final class ConsoleActivity extends Activity {
     }
     @Override protected void onActivityResult(int req,int code,Intent data) {
         super.onActivityResult(req,code,data);
+        if(AndroidLibrary.picked(this,req,code,data)){render(FILES);return;}
+        if(req==0x4103 && code==RESULT_OK && data!=null && data.getData()!=null
+            && AndroidLibrary.uses(this,data.getData())) {
+            notice("Select a different folder for two-way sync.");return;
+        }
         if(!files.picked(req,code,data) && !phone.picked(req,code,data)) InstallActivity.picked(this,req,code,data);
     }
     @Override public void onRequestPermissionsResult(int req,String[] perms,int[] results) {
         super.onRequestPermissionsResult(req,perms,results);
+        BluetoothAccessory.permission(this,req,results);
         if(hardware!=null) hardware.permission(req,results);
     }
-    @Override protected void onResume(){super.onResume();if(autoStarted)return;diagnostics.resume();FolderSync.resume(this);refresh();}
-    @Override protected void onPause(){FolderSync.pause(this);if(!autoStarted)diagnostics.pause();if(hardware!=null)hardware.stop();super.onPause();}
-    @Override protected void onDestroy(){FolderSync.pause(this);handler.removeCallbacksAndMessages(null);super.onDestroy();}
+    @Override protected void onResume(){super.onResume();if(autoStarted)return;diagnostics.resume();FolderSync.resume(this);monitor=new Connections.Watch(this,this::refresh);refresh();}
+    @Override protected void onPause(){if(monitor!=null){monitor.close();monitor=null;}FolderSync.pause(this);if(!autoStarted)diagnostics.pause();if(hardware!=null)hardware.stop();super.onPause();}
+    @Override protected void onStop(){BluetoothAccessory.stop(this);super.onStop();}
+    @Override protected void onDestroy(){BluetoothAccessory.stop(this);FolderSync.pause(this);handler.removeCallbacksAndMessages(null);super.onDestroy();}
     private void refresh() {
+        if(first!=null)first.refresh();
+        if(linkState!=null)linkState.setText(GuestRequests.status(this));
         if(clipboard!=null)clipboard.setText(GuestClipboard.liveStatus(this));
         if(developer!=null)developer.setText(DeveloperCheck.summary(this));
         if(routes!=null) routes.setText(Connections.summary(this));
@@ -241,7 +271,7 @@ public final class ConsoleActivity extends Activity {
         handler.removeCallbacks(classify);
         if(getCurrentFocus()!=null) getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(getCurrentFocus().getWindowToken(),0);
-        mark=null;developer=clipboard=routes=resources=policy=conditions=result=null;
+        linkState=null;first=null;mark=null;developer=clipboard=routes=resources=policy=conditions=result=null;
         editor=null;
         page=dest;
         content.removeAllViews();
@@ -263,8 +293,11 @@ public final class ConsoleActivity extends Activity {
             case HOME: home(); break;
             case SYNC: sync(); break;
             case TEXT: textActions(); break;
+            case SETUP: first=new FirstRun(this,dark,this::launch);add(first.view(),12);break;
+            case FACETIME: add(new FaceTime(this,dark,invitation).view(),12);invitation=null;break;
+            case SUPPORT: compatibility();break;
             case PHONE: add(phone.view(),16); break;
-            case FILES: add(files.view(),16); break;
+            case FILES: add(AndroidLibrary.control(this,dark),12);add(files.view(),12);break;
             case APPS: add(new AppsPanel(this,dark).view(),16); break;
             case DEVICE: device(); break;
             case HARDWARE:
@@ -332,23 +365,22 @@ public final class ConsoleActivity extends Activity {
         detail.setGravity(Gravity.CENTER);hero.addView(detail,params(3));
         String action=!arm?"Check requirements":!installed?"Set up iOS":!ready?"Continue setup":
             Kernel.started()&&!Kernel.ended()?"Return to iOS":"Open iOS";
-        TextView go=button(action,true,v->launch());
+        TextView go=button(action,true,v->{if(!ready&&arm)render(SETUP);else launch();});
         go.setTextColor(0xff14284b);go.setBackground(ripple(0xffeff6ff,18));
         go.setCompoundDrawablesWithIntrinsicBounds(null,null,new Glyph(19,0xff14284b,dp(21)),null);
         go.setPadding(dp(40),dp(9),dp(18),dp(9));
         hero.addView(go,params(19));
         LinearLayout.LayoutParams lp=params(0);lp.leftMargin=lp.rightMargin=-gutter;content.addView(hero,lp);
         LinearLayout tray=horizontal();add(tray,24);
-        shortcut(tray,2,0xff008454,"Phone",v->systemPhone(this,false));
-        shortcut(tray,11,0xff1669d3,"Messages",v->systemPhone(this,true));
+        shortcut(tray,1,0xff008454,"AIOS Link",v->render(SYNC));
+        shortcut(tray,13,0xff1669d3,"Start here",v->render(SETUP));
         boolean wrap=getResources().getConfiguration().fontScale>1.12f||getResources().getConfiguration().screenWidthDp<356;
         if(wrap){tray=horizontal();add(tray,12);}
         shortcut(tray,5,0xff6749d1,"Apps",v->render(APPS));
         shortcut(tray,4,0xff096f99,"Files",v->render(FILES));
-        section("Automatic sharing");
-        row(16,"Live clipboard",GuestClipboard.liveEnabled(this)?"On  ·  See connection status":"Set up once in both systems",()->render(SYNC));
-        row(4,"Folder sync",FolderSync.enabled(this)?"On  ·  "+FolderSync.current(this):"Choose a shared folder",()->render(FILES));
-        row(8,"Network & devices","Follow Android’s connection",()->render(DEVICE));
+        section("This phone");
+        row(8,"Network & devices","Wi-Fi, mobile data and Bluetooth",()->render(DEVICE));
+        row(7,"Compatibility","What works and what’s missing",()->render(SUPPORT));
         credit();
     }
     private void credit(){
@@ -356,6 +388,7 @@ public final class ConsoleActivity extends Activity {
         Signature.apply(stamp);add(stamp,22);
     }
     private void sync(){
+        linkState=label("",16,ink,true);add(linkState,12);
         Switch live=new Switch(this);
         live.setText("Live Clipboard");live.setTextSize(19);live.setTextColor(ink);
         live.setChecked(GuestClipboard.liveEnabled(this));live.setMinHeight(dp(56));
@@ -364,13 +397,15 @@ public final class ConsoleActivity extends Activity {
         });
         add(live,18);
         clipboard=label("",15,accent,true);add(clipboard,4);
-        add(label("Enable Live Clipboard in AIOS Link too. Copy plain text and return to Link within a minute. Android and iOS may ask for paste permission.",16,dim,false),10);
-        row(APPS,"AIOS Link","Reinstall the companion if needed",()->render(APPS));
+        add(label("Copy plain text and return to Link within a minute. iOS may ask for paste permission.",16,dim,false),10);
+        add(MessagePreviews.control(this,dark),14);
+        row(6,"FaceTime","Join an invitation in the browser",()->render(FACETIME));
         row(FILES,"Folder sync",FolderSync.enabled(this)?FolderSync.current(this):"Choose a shared folder",()->render(FILES));
         section("From Android");
         add(label("AIOS uses your active network and media output. Language, appearance, text size and clock format follow Android changes at iOS startup.",16,dim,false),8);
         row(12,"Device settings","Network, sound and performance",()->render(DEVICE));
         section("More actions");
+        row(APPS,"Repair AIOS Link","Reinstall the bundled iOS app",()->render(APPS));
         row(16,"Text actions","On-device suggestions and clipboard tools",()->render(TEXT));
         row(PHONE,"Phone & messages","Draft with a contact or number",()->render(PHONE));
     }
@@ -412,12 +447,11 @@ public final class ConsoleActivity extends Activity {
         }
         add(pair,8);
         result=button("",false,v->{}); add(result,8);suggest();
-        add(button("Send to iOS clipboard",true,v->{if(valid()) GuestClipboard.sendDraft(this,draft);}),12);
-        add(button("Read iOS clipboard",false,v->GuestClipboard.receiveDraft(this)),8);
+        row(16,"Live clipboard","Automatic sharing with AIOS Link",()->render(SYNC));
         section("AIOS Link");
         add(label("For longer drafts, use the Link inbox in iOS. A new draft replaces the previous unread one.",15,dim,false),6);
         add(button("Send to Link inbox",false,v->deliver(v)),10);
-        row(APPS,"Set up sharing","Install Link or the clipboard helper in iOS",()->render(APPS));
+
         row(FILES,"Share a file","Open the two-way Files folder",()->render(FILES));
     }
     private void paste() {
@@ -461,9 +495,11 @@ public final class ConsoleActivity extends Activity {
     private void device() {
         section("Connection");
         routes=label("",16,dim,false);add(routes,8);
-        row(8,"Wi-Fi","Manage the shared connection",()->Connections.wifi(this));
+        row(8,"Wi-Fi","Choose a network or sign in",()->Connections.wifi(this));
+        row(3,"Mobile data","Share Android’s active internet connection",()->Connections.mobile(this));
         row(9,"Bluetooth","Pair a headset, keyboard or speaker",()->Connections.bluetooth(this));
         row(10,"Audio output","Choose where guest media plays",()->Connections.audio(this));
+        row(9,"Accessory battery","Read a paired Bluetooth LE device",()->BluetoothAccessory.choose(this));
         row(HARDWARE,"Camera & sensors","Permissions, motion, battery and haptics",()->render(HARDWARE));
         section("Performance");
         resources=label("",15,dim,false);add(resources,10);
@@ -495,12 +531,27 @@ public final class ConsoleActivity extends Activity {
             Performance.setMode(this,modes[i]);d.dismiss();render(DEVICE);scroll.post(()->scroll.smoothScrollTo(0,resources.getTop()-dp(32)));
         }).setNegativeButton("Cancel",null).show();
     }
+    private void compatibility(){
+        section("Through Android");
+        add(label("AIOS Link uses Android for SIM calls, message previews, Wi-Fi selection, mobile data, Bluetooth pairing and audio. File and clipboard access need your permission.",16,ink,false),10);
+        row(1,"AIOS Link","Set up automatic sharing",()->render(SYNC));
+        row(5,"Pinned Android apps","Pin apps here to see them in the iOS session menu",()->render(APPS));
+        section("In the browser");
+        row(13,"Apple Account & iCloud","Sign in on Apple’s website",()->render(SETUP));
+        row(6,"FaceTime","Join by invitation only",()->render(FACETIME));
+        section("Unavailable in native iOS");
+        add(label("Apple’s Phone and Messages apps, cellular modem, iMessage, FaceTime, Apple Account sign-in, iCloud sync, App Store downloads and Apple Watch pairing.",16,ink,false),10);
+        add(label("The stock iOS Wi-Fi and Bluetooth switches cannot change Android radios. iOS apps cannot directly scan for Bluetooth accessories. Use AIOS Link for pairing and audio.",16,ink,false),10);
+        section("Needs hardware testing");
+        add(label("Boot, camera capture, sensors, Bluetooth audio and accessory readings, live SIM calls, notifications and speed need validation on a supported ARM64 phone.",16,dim,false),10);
+    }
     private void about() {
         credit();
-        section("AIOS 0.2.0-alpha");
+        section("AIOS 0.3.0-alpha");
         add(label("Native iOS user space on ARM64 Android, using a compatibility kernel. This build has not been verified on a physical phone. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
         section("Built on iDroid");
         add(label("Credit for the native runtime, drivers, setup and original clipboard transport goes to tiann and the iDroid contributors. AIOS is an independent GPL fork.",16,ink,false),10);
+        row(7,"Compatibility","Supported features and limitations",()->render(SUPPORT));
         row(ABOUT,"AIOS source & credits","Architecture, changes and contributors",()->web("https://github.com/prabhu1980/AIOS/blob/main/CREDITS.md"));
         row(ABOUT,"iDroid v0.8","tiann and contributors",()->web("https://github.com/tiann/iDroid/tree/v0.8"));
         row(ABOUT,"Graphics","steelbrain and the reims-vgpu team",()->web("https://github.com/steelbrain/reims-vgpu"));

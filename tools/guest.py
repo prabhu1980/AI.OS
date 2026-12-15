@@ -9,7 +9,7 @@ def build_guest(bin_dir, work):
     app = work / 'assets/link/Payload/AIOSLink.app'
     app.mkdir(parents=True, exist_ok=True)
     obj = work / 'Link.o'
-    subprocess.run([bin_dir/'clang', '-target', 'arm64-apple-ios27.0', '-fobjc-arc',
+    subprocess.run([bin_dir/'clang', '-target', 'arm64-apple-ios27.0', '-fobjc-arc', '-fblocks',
                     '-Os', '-Werror', '-c', 'guest/Link.m', '-o', obj], check=True)
     # Link-time symbol declarations for public OS frameworks. No stubs ship.
     libs = {
@@ -21,15 +21,23 @@ def build_guest(bin_dir, work):
             'release retain retainAutoreleasedReturnValue unsafeClaimAutoreleasedReturnValue storeStrong').split()],
         '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation': ['___CFConstantStringClassReference'],
         '/System/Library/Frameworks/Foundation.framework/Foundation': ['_NSHomeDirectory',
-            '_NSFileHandleDataAvailableNotification'] +
-            ['_OBJC_CLASS_$_NS'+n for n in ('CharacterSet Date Dictionary FileHandle FileManager '
-                'JSONSerialization NotificationCenter String URLComponents UUID UserDefaults').split()],
+            '_NSFileHandleDataAvailableNotification', '_NSFileTypeRegular', '_NSURLAuthenticationMethodServerTrust',
+            '_NSRunLoopCommonModes'] +
+            ['_OBJC_CLASS_$_NS'+n for n in ('Array CharacterSet Date Dictionary FileHandle FileManager Predicate '
+                'JSONSerialization NotificationCenter String Timer URLComponents UUID UserDefaults '
+                'HTTPURLResponse MutableURLRequest OperationQueue RunLoop URL URLSession URLSessionConfiguration').split()],
+        '/System/Library/Frameworks/Contacts.framework/Contacts': [
+            '_CNContactPhoneNumbersKey', '_OBJC_CLASS_$_CNPhoneNumber'],
+        '/System/Library/Frameworks/ContactsUI.framework/ContactsUI': [
+            '_OBJC_CLASS_$_CNContactPickerViewController'],
         '/System/Library/Frameworks/UIKit.framework/UIKit': [
             '_UIApplicationMain', '_UIAccessibilityPostNotification', '_UIAccessibilityAnnouncementNotification',
             '_UIPasteboardChangedNotification', '_OBJC_CLASS_$_UIPasteboard',
             '_UIFontTextStyleBody', '_UIFontTextStyleHeadline', '_UIFontTextStyleTitle1',
+            '_UIFontTextStyleFootnote', '_UIAccessibilityTraitHeader',
             '_OBJC_METACLASS_$_UIResponder', '_OBJC_METACLASS_$_UIViewController'] +
-            ['_OBJC_CLASS_$_UI'+n for n in 'Button Color Font Label Responder ScrollView StackView TextField TextView ViewController Window'.split()]
+            ['_OBJC_CLASS_$_UI'+n for n in ('Button ButtonConfiguration Color Font Image Label Responder '
+                'ScrollView SegmentedControl StackView TextField TextView ViewController Window').split()]
     }
     stubs = []
     for i, (path, names) in enumerate(libs.items()):
@@ -48,7 +56,7 @@ def build_guest(bin_dir, work):
     scene = dict(UISceneConfigurationName='Default', UISceneDelegateClassName='LinkScene')
     info = dict(CFBundleIdentifier=bundle_id, CFBundleExecutable='AIOSLink',
         CFBundleName='AIOS Link', CFBundleDisplayName='AIOS Link', CFBundlePackageType='APPL',
-        CFBundleVersion='2', CFBundleShortVersionString='0.2', CFBundleSupportedPlatforms=['iPhoneOS'],
+        CFBundleVersion='3', CFBundleShortVersionString='0.3', CFBundleSupportedPlatforms=['iPhoneOS'],
         CFBundleURLTypes=[dict(CFBundleURLName=bundle_id, CFBundleURLSchemes=['aioslink'])],
         CFBundleIconFiles=['Icon.png'], UIDeviceFamily=[1], MinimumOSVersion='27.0',
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,

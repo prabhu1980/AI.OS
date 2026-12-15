@@ -67,7 +67,8 @@ def test():
     out = work/'tests'
     out.mkdir(exist_ok=True)
     tests = sorted(Path('tests').glob('*Test.java'))
-    classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan']
+    classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
+               'MessagePreviewText']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
@@ -79,6 +80,16 @@ def package():
     run(bin_dir/'clang','--target=aarch64-linux-android29','-O2','-shared','-fPIC',
         '-Wl,-z,max-page-size=16384',app/'jni/display.c','-o',so,'-landroid','-lnativewindow','-llog','-ldl')
     build_guest(bin_dir,work)
+    # Ship the same single IPA we verify. Store it as-is inside the signed APK.
+    client = work/'assets/link'
+    ipa = ROOT/'build/AIOS-Link.ipa'
+    with zipfile.ZipFile(ipa,'w') as package:
+        for file in sorted(client.rglob('*')):
+            if file.is_file():
+                entry = zipfile.ZipInfo(file.relative_to(client).as_posix())
+                entry.create_system = 3
+                entry.external_attr = (0o100755 if file.name == 'AIOSLink' else 0o100644) << 16
+                package.writestr(entry,file.read_bytes(),zipfile.ZIP_DEFLATED)
     classes = work/'classes'
     dex = work/'dex'
     dex.mkdir()
@@ -87,7 +98,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','2','--version-name','0.2.0-alpha',work/'res.zip')
+        '--version-code','3','--version-name','0.3.0-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))
@@ -95,10 +106,9 @@ def package():
     run('java','-cp',bt/'lib/d8.jar','com.android.tools.r8.D8','--lib',jar,'--min-api','26','--output',dex,work/'classes.jar')
     with zipfile.ZipFile(base,'a',zipfile.ZIP_DEFLATED) as out, zipfile.ZipFile(apk) as src:
         out.write(dex/'classes.dex','classes.dex')
-        for file in sorted((work/'assets').rglob('*')):
-            if file.is_file(): out.write(file,file.relative_to(work).as_posix())
+        out.write(ipa,'assets/AIOS-Link.ipa',zipfile.ZIP_STORED)
         for name in src.namelist():
-            if name.startswith(('assets/gpu-watch/','assets/gpu-mac/','assets/audio-mac/','assets/daemons-mac/')): continue
+            if name.startswith(('assets/share/','assets/gpu-watch/','assets/gpu-mac/','assets/audio-mac/','assets/daemons-mac/')): continue
             if name.startswith('assets/') or (not preview and name.startswith('lib/arm64-v8a/')):
                 out.writestr(name,so.read_bytes() if name.endswith('/libidroidpanel.so') else src.read(name))
         out.write('CREDITS.md','assets/AIOS-CREDITS.md')

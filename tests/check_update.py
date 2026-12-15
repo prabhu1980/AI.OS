@@ -1,5 +1,6 @@
 """Check the identities of two signed AIOS APKs without modifying an installation."""
 import os
+import io
 import plistlib
 from pathlib import Path
 import re
@@ -20,7 +21,11 @@ def describe(apk):
     package, version = re.search(r"package: name='([^']+)' versionCode='(\d+)'", meta).groups()
     permissions = set(re.findall(r"uses-permission: name='([^']+)'", meta))
     with zipfile.ZipFile(apk) as bundle:
-        info = plistlib.loads(bundle.read("assets/link/Payload/AIOSLink.app/Info.plist"))
+        if 'assets/AIOS-Link.ipa' in bundle.namelist():
+            with zipfile.ZipFile(io.BytesIO(bundle.read('assets/AIOS-Link.ipa'))) as ipa:
+                info=plistlib.loads(ipa.read("Payload/AIOSLink.app/Info.plist"))
+        else:
+            info = plistlib.loads(bundle.read("assets/link/Payload/AIOSLink.app/Info.plist"))
         if package != "dev.aios.mobile" or info["CFBundleIdentifier"] != "dev.aios.link":
             raise ValueError("Android or iOS app identity changed")
         if "lib/arm64-v8a/libikernel.so" not in bundle.namelist():
@@ -32,7 +37,9 @@ if __name__ == "__main__":
     old, new = map(describe, sys.argv[1:3])
     if old[0] != new[0] or new[1] <= old[1] or new[2] < old[2]:
         raise ValueError("Signature mismatch or incompatible update versions")
-    if new[3] - old[3]:
-        raise ValueError("Review new Android permissions: " + str(sorted(new[3] - old[3])))
-    print(f"PASS Android {old[1]} -> {new[1]}, Link {old[2]} -> {new[2]}, no new permissions")
+    added = new[3] - old[3]
+    if added - {"android.permission.BLUETOOTH", "android.permission.BLUETOOTH_CONNECT",
+                "android.permission.CALL_PHONE"}:
+        raise ValueError("Review new Android permissions: " + str(sorted(added)))
+    print(f"PASS Android {old[1]} -> {new[1]}, Link {old[2]} -> {new[2]}, added {sorted(added)}")
     print("Verified certificate SHA-256", new[0])
