@@ -103,11 +103,15 @@ if __name__=='__main__':
         button('Setup guide')
         find('Home Screen')
         back()
-        button('Create')
-        expect_system('com.android.chrome')
-        info=shell('dumpsys activity activities | grep -F "dat=https://account.apple.com"')
-        assert 'account.apple.com' in info
-        print('Verified official Apple Account route',flush=True)
+        panel = nodes()
+        assert not any(n['class'] == 'android.widget.EditText' or n['text'] in
+                       ('Sign in', 'Create', 'Open iCloud.com', 'Apple Account on the web') for n in panel)
+        assert any('free on this phone' in n['text'] for n in panel)
+        button('Set up iOS')
+        find('Use the ARM64 build')
+        back()
+        expect_system(app)
+        print('Setup checks storage and opens device requirements without browser sign-in',flush=True)
     if mode in ('all','facetime'):
         reset()
         sample='https://facetime.apple.com/join#v=1&p='+'A'*22+'&k='+'A'*43

@@ -539,18 +539,18 @@ public final class ConsoleActivity extends Activity {
         row(1,"AIOS Link","Set up automatic sharing",()->render(SYNC));
         row(5,"Pinned Android apps","Pin apps here to see them in the iOS session menu",()->render(APPS));
         section("In the browser");
-        row(13,"Apple Account & iCloud","Sign in on Apple’s website",()->render(SETUP));
         row(6,"FaceTime","Join by invitation only",()->render(FACETIME));
         section("Unavailable in native iOS");
-        add(label("Apple’s Phone and Messages apps, cellular modem, iMessage, FaceTime, Apple Account sign-in, iCloud sync, App Store downloads and Apple Watch pairing.",16,ink,false),10);
+        add(label("Apple Phone calls, carrier SMS in Messages, iMessage, FaceTime, iCloud sync, App Store downloads and Apple Watch pairing.",16,ink,false),10);
+        add(label("Settings can display the Apple Account form, but sign-in is unsupported. Leave account details blank.",16,ink,false),10);
         add(label("The stock iOS Wi-Fi and Bluetooth switches cannot change Android radios. iOS apps cannot directly scan for Bluetooth accessories. Use AIOS Link for pairing and audio.",16,ink,false),10);
         section("Needs hardware testing");
-        add(label("Boot, camera capture, sensors, Bluetooth audio and accessory readings, live SIM calls, notifications and speed need validation on a supported ARM64 phone.",16,dim,false),10);
+        add(label("Camera capture, sensors, Bluetooth audio and accessory readings, live SIM calls through Link, notifications and sustained speed.",16,dim,false),10);
     }
     private void about() {
         credit();
-        section("AIOS 0.4.0-alpha");
-        add(label("Native iOS user space on ARM64 Android, using a compatibility kernel. This build has not been verified on a physical phone. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
+        section("AIOS 0.4.1-alpha");
+        add(label("Native iOS user space on ARM64 Android, using a compatibility kernel. The 0.4 runtime booted an existing iOS installation on a Samsung SM-S948B. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
         section("Built on iDroid");
         add(label("Credit for the native runtime, drivers, setup and original clipboard transport goes to tiann and the iDroid contributors. AIOS is an independent GPL fork.",16,ink,false),10);
         row(7,"Compatibility","Supported features and limitations",()->render(SUPPORT));

@@ -1,4 +1,4 @@
-# Build and verification · 0.4.0-alpha
+# Build and verification · 0.4.1-alpha
 
 AIOS compiles the Android host, the ARM64 compatibility kernel and the iOS Link companion. The first full build needs GitHub access. Compilation and Android fixtures need no Apple firmware or separate iDroid installation.
 
@@ -14,11 +14,12 @@ $env:ANDROID_NDK = "$env:ANDROID_HOME\ndk\28.2.13676358"
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 python tools/build.py
 python tools/verify.py build/AIOS-arm64.apk
+python -B tools/check_profile.py build/AIOS-arm64.apk
 & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose --print-certs build/AIOS-arm64.apk
 Get-FileHash -Algorithm SHA256 -LiteralPath build/AIOS-arm64.apk,build/AIOS-Link.ipa,build/radio-compile/libikernel.so
 ```
 
-The full build runs the JVM tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 4. To confirm the APK contains the exact kernel and IPA from this build, run the following check before rebuilding either file.
+The full build runs the JVM tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 5. To confirm the APK contains the exact kernel and IPA from this build, run the following check before rebuilding either file.
 
 ```powershell
 @'
@@ -42,6 +43,8 @@ Compare a downloaded APK’s SHA-256 with its release’s `SHA256SUMS.txt`. A fr
 5. `tools/guest.py` uses NDK Clang and LLD, local ABI declarations and temporary framework stubs to build the ARM64 Link executable. The guest supplies the real frameworks. The package check rejects old assistant labels in compiled resources and code and verifies the guest name used in system paste dialogs. Link's ad hoc signature is for this runtime. `tools/verify.py` checks the APK archive, native ABI, JNI names, required assets, embedded IPA layout, app identity, URL scheme and executable page hashes.
 
 ## Checks without a device
+
+`tools/check_profile.py` verifies the cached engine APK checksum and compares the packaged firmware preparation executable with the upstream binary. It then checks the pinned source for the setup completion flags, disabled account and telephony jobs and omitted modem. An unknown profile fails the check. This offline report describes the shipped configuration. It cannot establish the state of a live guest or verify Apple authentication.
 
 For JVM tests alone run `python tools/build.py --test`. Tests cover QMUX client allocation, voice rejection and replay, SMS routing and encoding, text actions, invitations, previews, mailbox safety, file sync and performance policy. **Every invocation of `build.py`, including `--test`, replaces `build/compiled/`.** Run a full build before compiling fixtures that use generated runtime sources and the local IPA.
 
@@ -71,7 +74,7 @@ python tests/radio/run.py $serial
 
 | Test | Scope |
 | --- | --- |
-| Console | Saves screenshots in `build/screens/`. Exercises setup, the Apple Account browser route, invitation handling, Android controls, app pins and synthetic phone and SMS drafts. It stops before calling or sending. |
+| Console | Saves screenshots in `build/screens/`. Exercises setup, storage checks, absence of browser account controls, invitation handling, Android controls, app pins and synthetic phone and SMS drafts. It stops before calling or sending. |
 | Android | Packages the local Link IPA in a test APK. Checks the installer inbox, wake signal, deduplication, file modes and SHA-256 hashes. Simulates Link requests, call cancellation and replay, network status, clipboard exchange and the preview pipe without notification access or calling permission. |
 | Files | Uses Android document pickers and temporary grants. Checks manual and automatic copies both ways, then read-only browsing, cancellation, approved copy and disconnection against synthetic guest storage. |
 | Network | Switches Wi-Fi → cellular → Wi-Fi → offline → Wi-Fi and restores the initial toggles. Compares IPv4 records, DNS policy and Wi-Fi frames with Android state. Makes a public HTTPS GET to `example.com` on each online stage. Add `--require-https` to require HTTP 200 at all four stages. |

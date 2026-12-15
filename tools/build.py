@@ -101,7 +101,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','4','--version-name','0.4.0-alpha',work/'res.zip')
+        '--version-code','5','--version-name','0.4.1-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))

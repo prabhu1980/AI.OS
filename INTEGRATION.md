@@ -1,6 +1,6 @@
-# AIOS integration · 0.4.0-alpha
+# AIOS integration · 0.4.1-alpha
 
-**A signed in-place update from 0.2 succeeded on one physical ARM64 phone and the existing iOS guest booted. Apple’s Phone app still cannot place an Android SIM call. Apple Messages cannot receive Android SMS.** The host listened for a modem connection, but no guest client connected during the test.
+**A signed in-place update from 0.2 to 0.4.0 succeeded on one physical ARM64 phone and the existing iOS guest booted. Apple’s Phone app still cannot place an Android SIM call. Apple Messages cannot receive Android SMS.** The host listened for a modem connection, but no guest client connected during the test.
 
 AIOS targets the iPhone 14 profile with iOS 27.2.1 using the [iDroid v0.8 runtime by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Android owns the kernel, SIM, radios and app permissions. See [test evidence](STATUS.md), [compatibility](COMPATIBILITY.md) and [component credits](CREDITS.md).
 
@@ -43,7 +43,7 @@ The [receiver](src/CarrierSms.java) listens for protected Android SMS broadcasts
 | Call with SIM | Select a number in Link or enter one. Android shows the number for review. Direct calls require phone permission and a separate **Call now** tap. The Android dialer is also available. Use Android Phone for short or emergency numbers. |
 | Messages | Link prepares an Android SMS draft. Review and send in Android. An iOS Shortcut for calls opens the dialer. A Shortcut for SMS opens a draft. Neither action sends automatically. |
 | Message previews | Opt in under **Sync** and grant Android notification access. AIOS forwards only eligible new message notifications from the default SMS app while Link is active and AIOS is focused, unlocked and outside picture-in-picture. When a sender label is a recognized 10–15 digit phone number, only its last two digits are shown. Link clears the preview after 30 seconds or when inactive. AIOS asks Link to clear the preview on Android focus loss. This is best effort. There is no history or retry queue. |
-| FaceTime and Apple Account | Share or paste a FaceTime invitation to join in Chrome or Edge. **Start here** opens Apple Account and iCloud websites in an Android browser. Native Apple Account sign-in, iCloud sync, App Store downloads, iMessage, FaceTime and Apple Watch pairing are unavailable. |
+| FaceTime and Apple Account | Share or paste a FaceTime invitation to join in Chrome or Edge. The host setup has no Apple Account login. Apple’s own Settings form opens, but the runtime disables the services it needs. Native Apple Account sign-in, iCloud sync, App Store downloads, iMessage, FaceTime and Apple Watch pairing are unavailable. |
 
 **Android notification access covers all apps.** Turning previews off stops forwarding. Revoke Android access separately in Settings. Message and clipboard filters can miss sensitive text. Disable both before handling secrets. On Android 8–12, hiding the guest from Recents also blocks screenshots while previews are enabled.
 

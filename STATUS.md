@@ -1,5 +1,15 @@
 # AIOS status
 
+## 0.4.1-alpha · 15 December 2026
+
+**Android setup patch. Native Apple Account sign-in remains unavailable.** On the physical 0.4.0 guest, Settings displayed Apple’s own account panel and email field. A tester reported that Continue did not advance. No authentication was verified. The [firmware profile check](tools/check_profile.py) confirms that both APKs carry the same firmware preparation tool. Its pinned source marks Setup Assistant complete and removes the Apple Account, AuthKit and iCloud jobs.
+
+The 0.4.1 host removes web account actions from the [setup screen](docs/screens/setup.png) and checks storage for downloads and local IPSW installation. It uses the unchanged Link 0.4 build 4, kernel and firmware preparation binary. There is no new permission compared with 0.4.0.
+
+- Android package `dev.aios.mobile` · version code 5 · APK SHA-256 `3f6b86391721e2c87623dba14a773f5dd269c5b2c5dad9ac90cf29217c3d29fa`
+- The Android 16 test emulator accepted the update over 0.3. Its installed APK matched the release file. Setup, storage text and the unsupported-CPU path passed. The setup screen showed no browser sign-in controls or credential fields.
+- All eleven JVM suites and signature comparisons against 0.1 through 0.4.0 passed. The real phone ran 0.4.0. The 0.4.1 patch has not been installed on that phone.
+
 ## 0.4.0-alpha · 15 December 2026
 
 **The in-place upgrade and guest boot worked on one ARM64 phone. Stock calling failed. Stock SMS is unavailable.** These results cover an existing installation on a Samsung SM-S948B with Android 17. The selected runtime profile is iPhone14,7, iOS 27.2.1 (24B156). We did not test a fresh firmware installation.

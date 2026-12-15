@@ -3,15 +3,12 @@ package dev.aios.mobile;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
@@ -19,7 +16,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Setup can be resumed independently of the optional, browser-only Apple services. */
+/** Host preflight only. Account setup belongs to the guest operating system. */
 final class FirstRun {
     private static final int BLUE = 0xff2856d6;
     private final Activity a;
@@ -51,14 +48,6 @@ final class FirstRun {
         add(setup, proceed, 12);
         add(setup, action("Setup guide", 7, false, v -> guide()), 8);
 
-        LinearLayout apple = section(root, "Apple Account on the web", 12);
-        detail(apple, "Optional. Sign in through your Android browser. This iOS build can’t sign in to Apple, sync iCloud or download from the App Store.");
-        pair(apple, web("Sign in", 13, "https://account.apple.com/sign-in"),
-                web("Create", 14, "https://account.apple.com/"));
-        detail(apple, "New account? Choose “Create Your Apple Account” on account.apple.com.");
-        add(apple, web("Open iCloud.com", 4, "https://www.icloud.com/"), 12);
-        add(apple, web("App Store help", 5, "https://support.apple.com/en-in/102590"), 8);
-        detail(apple, "Use Back or switch to AIOS in recent apps. Your sign-in stays in the browser.");
         refresh();
         return root;
     }
@@ -71,11 +60,31 @@ final class FirstRun {
         boolean installed = Kernel.hasFirmware(a);
         update(firmware, installing ? "Installing firmware. Keep your phone connected to power."
                 : busy ? "Downloading firmware. Return to setup to see progress."
-                : installed ? "Firmware detected. Continue to finish setup or open iOS."
-                : "Allow " + Setup.bytes(Device.PHONE.storageNeeded) + " free for setup. Use Wi-Fi for the firmware download or select a matching IPSW file.");
+                : installed ? (Setup.needed(a) ? "Firmware installed. Finish the device checks to open iOS."
+                        : "Installed on this phone. Your existing iOS session and apps will be used.")
+                : spaceSummary());
         update(proceed, busy ? "Return to setup" : installed ? "Continue to iOS" : "Set up iOS");
         // The console already provides a return button above this panel for a live session.
         proceed.setVisibility(Kernel.started() && !Kernel.ended() ? View.GONE : View.VISIBLE);
+    }
+
+    private String spaceSummary() {
+        long total = Setup.storageNeededWhole(a);
+        long local = Setup.storageNeededLocal(a);
+        try {
+            long free = Setup.freeStorage(a);
+            long needed = Setup.storageNeeded(a);
+            String info = Setup.bytes(free) + " free on this phone. ";
+            if (free < local) return info + "Free up at least " + Setup.bytes(local - free)
+                    + " more to install from a local IPSW file.";
+            if (free < needed) return info + "Choose a local IPSW file or free up "
+                    + Setup.bytes(needed - free) + " more for the download.";
+            return info + (needed < total ? "Continue the saved download or choose a local IPSW file."
+                    : "Download over Wi-Fi or choose a local IPSW file.");
+        } catch (IllegalArgumentException | SecurityException unavailable) {
+            return "Allow " + Setup.bytes(total) + " for setup or " + Setup.bytes(local)
+                    + " for a local IPSW file.";
+        }
     }
 
     private static void update(TextView view, String text) {
@@ -88,23 +97,8 @@ final class FirstRun {
                         + "2. Start setup and follow the processor, graphics and background checks. Some phones need a computer for the background setting.\n\n"
                         + "3. Download the firmware or choose a matching " + Device.PHONE.name
                         + " IPSW for build " + Device.PHONE.build + ". If interrupted, reopen setup to continue.\n\n"
-                        + "4. Allow time for the first Home Screen to appear. No Apple Account is required.")
+                        + "4. The first boot opens the iOS Home Screen. Apple Account sign-in is unavailable. Leave Apple credential fields blank.")
                 .setPositiveButton("Close", null).show();
-    }
-
-    private Button web(String title, int icon, String url) {
-        return action(title, icon, false, v -> {
-            // Resolve a general HTTPS browser, then deliver only the fixed Apple page to it.
-            Intent page = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
-            page.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("https:")).addCategory(Intent.CATEGORY_BROWSABLE));
-            try {
-                a.startActivity(page);
-            } catch (ActivityNotFoundException | SecurityException blocked) {
-                new AlertDialog.Builder(a).setTitle("Browser unavailable")
-                        .setMessage("Open this address in a trusted browser.\n\n" + url)
-                        .setPositiveButton("Close", null).show();
-            }
-        });
     }
 
     private LinearLayout section(LinearLayout root, String title, int gap) {

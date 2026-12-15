@@ -1,5 +1,9 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## 0.4.1 amendment • 15 December 2026
+
+Only Apple's own Setup Assistant and an authenticated system account meet the sign-in requirement. Opening a form or a website does not demonstrate activation. Preserve existing guest data. The current runtime marks setup complete and omits the account services. Until those dependencies are available, host setup covers connectivity, storage, firmware and launch. Do not collect credentials, substitute a web account flow or reset the guest to retry.
+
 ## 0.4 amendment • 15 December 2026
 
 **Priority one is a call originating in Apple Phone and new opt-in carrier SMS arriving in Apple Messages.** The transport must work with the Link window closed. A keypad overlay, reading a screen, switching dialers and writing directly into a conversation database do not meet this requirement.
