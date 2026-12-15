@@ -1,4 +1,4 @@
-"""Build a permission-free x86-64 radio fixture. Never install on a physical device.
+"""Build a permission-free x86-64 radio and dock fixture. Never install on a physical device.
 
 python tests/radio/run.py --compile-only
 python tests/radio/run.py emulator-5582
@@ -11,6 +11,7 @@ import secrets
 import subprocess
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 
 
@@ -49,9 +50,10 @@ def build(work):
     run(bt / ("aapt2" + EXT), "link", "-I", jar, "--manifest", manifest, "-o", raw)
     classes = work / "classes"
     classes.mkdir()
-    sources = ("SmartActions", "QmiVoice", "QmiSms", "QmiSession", "RadioLink")
+    sources = ("SmartActions", "QmiVoice", "QmiSms", "QmiNas", "QmiSession", "RadioLink", "AndroidRadio",
+               "SessionDock", "SideButton", "SideButtonState")
     run(JDK / ("javac" + EXT), "--release", "8", "-Xlint:-options", "-encoding", "UTF-8",
-        "-cp", jar, "-d", classes, HERE / "MainActivity.java",
+        "-cp", jar, "-d", classes, HERE / "MainActivity.java", HERE / "AndroidRadioTest.java",
         *(ROOT / "src" / (name + ".java") for name in sources))
     run(JDK / ("jar" + EXT), "cf", work / "fixture.jar", "-C", classes, ".")
     run(JDK / ("java" + EXT), "-cp", bt / "lib/d8.jar", "com.android.tools.r8.D8",
@@ -72,6 +74,22 @@ def build(work):
         raise AssertionError("The radio fixture must not request any permissions")
     print("PASS compiled and verified x86_64 radio fixture without permissions", flush=True)
     return apk
+
+
+def tap_side_button(adb):
+    # Observe the actual dialog and inject a touchscreen tap, without requesting accessibility access.
+    dump = run(*adb, "exec-out", "uiautomator", "dump", "/dev/tty")
+    tree = ET.fromstring(dump[dump.index("<hierarchy"):dump.index("</hierarchy>") + len("</hierarchy>")])
+    button, = [node for node in tree.iter("node") if node.get("package") == PACKAGE
+               and node.get("text") == "Hold side" and node.get("clickable") == "true"
+               and node.get("content-desc") == "Press and hold the iOS side button"]
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", button.attrib["bounds"]))
+    if x2 <= x1 or y2 <= y1:
+        raise AssertionError("Dock action has no visible area")
+    image = ROOT / "build/screens/dock-test.png"
+    image.parent.mkdir(parents=True, exist_ok=True)
+    image.write_bytes(subprocess.check_output([*adb, "exec-out", "screencap", "-p"], timeout=10))
+    run(*adb, "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
 def exercise(apk, serial):
@@ -95,7 +113,9 @@ def exercise(apk, serial):
                 raise AssertionError(report)
             if report != previous and report.startswith("PASS"):
                 print(report, flush=True)
-            if report == "PASS radio session complete":
+                if report.endswith("awaiting dock tap"):
+                    tap_side_button(adb)
+            if report.startswith("PASS isolated dock tap"):
                 return
             previous = report
             time.sleep(0.5)

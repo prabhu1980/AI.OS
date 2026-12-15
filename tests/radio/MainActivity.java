@@ -2,6 +2,7 @@
 package dev.aios.mobile;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -11,6 +12,9 @@ import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructPollfd;
+import android.view.Gravity;
+import android.view.Window;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.io.File;
@@ -19,11 +23,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-/** Isolated QMUX endpoint tests. No iOS guest, calling permission or SMS receiver. */
+/** Isolated QMUX and dock tests. No iOS guest, calling permission or SMS receiver. */
 public final class MainActivity extends Activity {
     private static final String NUMBER = "+12025550142";
     private static final String PDU = "07912120550501f0 04 0b912120550541f2 0000 62215151030022 05c8329bfd06";
@@ -36,32 +41,71 @@ public final class MainActivity extends Activity {
     private volatile boolean invalidReview;
     private volatile boolean carrierReady;
     private String root;
+    private final SideButton side = new SideButton(this);
+    private final PanelLink panel = new PanelLink(this);
 
     static { System.loadLibrary("radiotest"); }
     private static native int openChannel(String root, int channel, boolean authorized);
+    private static native boolean testPci(String root);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         TextView label = new TextView(this);
-        label.setText("AIOS radio test");
+        label.setGravity(Gravity.CENTER_HORIZONTAL);
+        label.setPadding(0, dp(64), 0, 0);
+        label.setText("AIOS  ·  Isolated Android test");
         setContentView(label);
         report("Starting");
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        side.focus(focused);
         if (!focused || started) return;
         started = true;
         new Thread(() -> {
             try {
                 try { exercise(); }
                 finally { ui(() -> { RadioLink.pause(this); RadioLink.shutdown(); }); }
-                report("PASS radio session complete");
+                ui(this::showDock);
+                report("PASS radio session complete, awaiting dock tap");
+                check(panel.released.await(20, TimeUnit.SECONDS), "no side-button release");
+                ui(side::cancel);
+                long duration = panel.up - panel.down;
+                check(panel.count == 2 && !panel.invalid, "side-button ordering or focus");
+                check(duration >= 1200 && duration < 1800, "unexpected hold " + duration);
+                report("PASS isolated dock tap, focus restored, one down/up pair in " + duration + " ms");
             } catch (Throwable error) {
                 String detail = error instanceof AssertionError ? " " + error.getMessage() : "";
                 report("FAIL " + error.getClass().getSimpleName() + detail + " " + error.getStackTrace()[0]);
             }
         }, "AIOS radio fixture").start();
+    }
+
+    // Use the production dock row and dialog width. Only the panel receiver is simulated.
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private void showDock() {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(12), dp(12), dp(12));
+        SessionDock.add(this, box, 0xffffffff, dialog::dismiss);
+        dialog.setContentView(box);
+        dialog.getWindow().setBackgroundDrawableResource(android.R.color.background_dark);
+        dialog.getWindow().setLayout(dp(206), LinearLayout.LayoutParams.WRAP_CONTENT);
+        dialog.show();
+    }
+
+    static boolean hasPip(Context c) { return true; }
+    void floatSession() { throw new AssertionError("wrong dock action"); }
+    boolean sideButtonReady() { return !isFinishing() && !isDestroyed(); }
+
+    void holdSideButton(Runnable dismiss) {
+        panel.request = SystemClock.uptimeMillis();
+        panel.invalid |= hasWindowFocus();
+        side.request(panel, dismiss);
     }
 
     private void report(String stage) {
@@ -134,6 +178,7 @@ public final class MainActivity extends Activity {
     }
 
     private void exercise() throws Exception {
+        AndroidRadioTest.main(new String[0]);
         String[] requested = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_PERMISSIONS)
                 .requestedPermissions;
         check(requested == null || requested.length == 0, "unexpected permissions");
@@ -141,6 +186,8 @@ public final class MainActivity extends Activity {
         check(guest.mkdir() || guest.isDirectory(), "could not create fixture root");
         root = guest.getCanonicalPath();
         ui(() -> RadioLink.resume(this));
+        check(testPci(root), "PCI device discovery and synchronous packet exchange");
+        report("PASS PCI control and both QMUX interfaces, version query and short-read retry");
         for (int index = 1; index <= 2; index++) {
             int fd = openChannel(root, index, false);
             if (fd >= 0) ParcelFileDescriptor.adoptFd(fd).close();
@@ -150,6 +197,9 @@ public final class MainActivity extends Activity {
             FileDescriptor voice = first.getFileDescriptor();
             FileDescriptor wms = second.getFileDescriptor();
             check(!RadioLink.smsReady(), "unsubscribed at startup");
+            exchange(voice, "01 0b00 00 00 00 00 80 2100 0000",
+                    "01 2a00 80 00 00 01 80 2100 1f00 02 0400 0000 0000"
+                    + " 01 1500 04 00 0000 0100 03 0000 0100 05 0000 0100 09 0000 0100", "discovery");
             exchange(voice, DIAL, FAILED, "unallocated dial");
             exchange(voice, "01 0f00 00 00 00 00 01 2200 0400 01 0100 09",
                     "01 1700 80 00 00 01 01 2200 0c00 02 0400 0000 0000 01 0200 09 01", "allocate voice");
@@ -159,6 +209,10 @@ public final class MainActivity extends Activity {
             exchange(voice, DIAL, FAILED, "replayed dial");
             check(!invalidReview, "incorrect recipient or review context");
             report("PASS native channels, caller checks, voice review and failure response");
+            exchange(voice, "01 0f00 00 00 00 00 07 2200 0400 01 0100 03",
+                    "01 1700 80 00 00 01 07 2200 0c00 02 0400 0000 0000 01 0200 03 02", "allocate NAS");
+            exchange(voice, "01 0c00 00 03 02 00 1100 2400 0000",
+                    "01 1300 80 03 02 02 1100 2400 0700 02 0400 0100 4a00", "missing permission");
 
             exchange(wms, "01 0f00 00 00 00 00 02 2200 0400 01 0100 05",
                     "01 1700 80 00 00 01 02 2200 0c00 02 0400 0000 0000 01 0200 05 01", "allocate WMS");
@@ -200,7 +254,33 @@ public final class MainActivity extends Activity {
     void ready(boolean state) { carrierReady = state; }
 }
 
-// Only the app lifecycle and the edges that would reach real telephony are mocked.
+// This test checks Android key delivery only. It cannot validate iOS or Siri.
+final class PanelLink {
+    final CountDownLatch released = new CountDownLatch(1);
+    final Activity activity;
+    long request, down, up;
+    int count;
+    boolean invalid;
+
+    PanelLink(Activity activity) { this.activity = activity; }
+
+    SideButtonState.Key sideButtonKey() {
+        return pressed -> {
+            long now = SystemClock.uptimeMillis();
+            invalid |= !activity.hasWindowFocus() || Looper.myLooper() != Looper.getMainLooper()
+                    || count++ != (pressed ? 0 : 1);
+            if (pressed) {
+                down = now;
+                invalid |= now - request >= SideButtonState.FOCUS_MS;
+            } else {
+                up = now;
+                released.countDown();
+            }
+            return true;
+        };
+    }
+}
+
 final class Device {
     static final Device PHONE = new Device();
     static Device current(Context context) { return PHONE; }

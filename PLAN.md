@@ -1,8 +1,19 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## 0.5 amendment • 15 December 2026
+
+Use one iPhone 14 guest. Test a cold boot with a disposable data volume before upgrading a populated device. Retain native Apple UI, foreground-only sharing and the existing user’s opt-in choices.
+
+| Area | Implemented in 0.5 | What proves it works |
+| --- | --- | --- |
+| Account | Restore 14 account jobs and imagent on demand when present in the original cache. Report service counts after cold boot. | Verify that native Settings advances and Apple accepts a system account on supported hardware. A responsive form alone is insufficient. Apple device identity remains unresolved. |
+| Siri | Restore four speech jobs and send one bounded side-button hold through the iOS input channel. | Verify that iOS shows Siri, receives microphone audio and returns a spoken answer. Check volume, focus and disconnect cancellation. |
+| Cellular | Two CommCenter PCI interfaces, QMI service discovery and a read-only Android packet-data query. | Observe a real guest opening both channels, requesting service and reporting the right state during a network handover. The 0.4 call and SMS criteria below still apply. |
+| Apple Intelligence and Watch | Keep unsupported features accurately identified in Compatibility. | A supported platform must load Apple’s models. The guest needs a real Bluetooth controller and companion services to pair a watch. |
+
 ## 0.4.1 amendment • 15 December 2026
 
-Only Apple's own Setup Assistant and an authenticated system account meet the sign-in requirement. Opening a form or a website does not demonstrate activation. Preserve existing guest data. The current runtime marks setup complete and omits the account services. Until those dependencies are available, host setup covers connectivity, storage, firmware and launch. Do not collect credentials, substitute a web account flow or reset the guest to retry.
+Only Apple's own Setup Assistant and an authenticated system account meet the sign-in requirement. Opening a form or a website does not demonstrate activation. Preserve existing guest data. The 0.4.1 runtime marks setup complete and omits the account services. Until those dependencies are available, host setup covers connectivity, storage, firmware and launch. Do not collect credentials, substitute a web account flow or reset the guest to retry.
 
 ## 0.4 amendment • 15 December 2026
 

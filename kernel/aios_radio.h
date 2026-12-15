@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // AIOS changes to iDroid's BSD device dispatch. Modelled on its open_haptic
 // transport and the QMUX character device interface documented by OneiOS.
-// This supports QMUX packets only. No PCI controller or radio registration.
+// The BSD and IOKit transports share packet channels. No physical baseband access.
 #pragma once
 #include <cerrno>
 #include <cstdio>

@@ -92,8 +92,17 @@ def verify(path, preview=False):
                 elf = apk.read(root+'lib'+name+'.so')
                 require(elf[:5]==b'\x7fELF\x02' and elf[18:20]==b'\xb7\x00', 'Invalid ARM64 ELF '+name)
                 if name == 'ikernel':
-                    require(all(s in elf for s in (b'/dev/qmux1',b'/dev/qmux2',b'aios-qmux')),
+                    require(all(s in elf for s in (b'/dev/qmux1',b'/dev/qmux2',b'aios-qmux',
+                            b'AppleBasebandPCIControl', b'AppleBasebandPCIInterface',
+                            b'ABPInterfaceProtocol', b'ABPInterfaceUnit')),
                             'Missing AIOS modem transport')
+                if name == 'fwprep':
+                    if __package__:
+                        from .services import STAMP
+                    else:
+                        from services import STAMP
+                    require(STAMP.encode('ascii') in elf, 'Missing AIOS service migration')
+                    require(b'AIOS jobs account=' in elf, 'Missing service cache check')
                 if name == 'idroidpanel':
                     require(elf.count(b'Java_dev_aios_mobile_DisplayLink_')>=8, 'Missing display JNI')
             require(b'Ldev/aios/mobile/ConsoleActivity;' in apk.read('classes.dex'), 'Missing console')

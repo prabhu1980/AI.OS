@@ -1,10 +1,31 @@
 # AIOS status
 
+## 0.5.0-alpha · 15 December 2026
+
+**Android and isolated protocol tests passed. No physical phone has run this build.** Use a spare device and test data. Native Apple Account verification, Siri, calls from Apple Phone and SMS in Apple Messages have no successful on-device result. The iPhone 14 profile lacks Apple Intelligence support and a guest Bluetooth controller for Apple Watch.
+
+| Check | Result |
+| --- | --- |
+| Update | All five earlier APKs matched the signer and package. The development build updated 0.4.1 on Android 16. The final signed build installed over that build and its installed SHA-256 matched the release APK. Link remains 0.4 build 4. The only new permission since 0.4.1 is `READ_BASIC_PHONE_STATE`. |
+| Android interface | Reviewed setup, Compatibility and About. Android tests sampled emulated motion sensors, switched the performance profile and pinned and unpinned an app. Setup showed free space and no account entry or web login. Tapping **Hold side** in an isolated production menu restored focus and delivered one down and up pair 1,212 ms apart to a test receiver. No iOS device or speech engine took part. |
+| Startup policy | Host fixtures migrated fresh and previously pruned caches, preserved on-demand Mach services, removed eager triggers, checked repeated boots, recovered damaged caches and kept watch exclusions. The new counters reported both complete and partial synthetic caches correctly. The actual jobs depend on the installed firmware and its saved original cache. |
+| Native radio | The x86-64 JNI test used the interface code on both channels with an Android responder. It covered caller restrictions, discovery, short reads, unavailable data service, synthetic VOICE failure and SMS packets, replay, pause and disconnect. No SIM call, live message or real CommCenter ran. |
+| Other checks | Fourteen JVM suites passed, including subscription changes during a network query and cancellation of held input. The Android exchange fixture passed with simulated iOS files and clipboard. The APK contained the exact local kernel, preparation tool, Link and credits. The offline profile check rejected a modified kernel. |
+
+The [upstream device report](https://github.com/tiann/iDroid/pull/1627#issuecomment-7687895023) describes Apple verification failures even with account services and imagent available. Keep personal credentials out of this build. [Integration details](INTEGRATION.md) · [Limitations](COMPATIBILITY.md)
+
+### Release identity
+
+- Android `dev.aios.mobile` · version code 6 · APK SHA-256 `c858dccf7010845713a86728bde7c0a6fc2eaafbe4ba019f1e0d299c38ffa010`
+- ARM64 kernel SHA-256 `a9dfaf6a8544c3d3ab63f43496363b241723795b914b9f89a1c191150f80b8a0`
+- Firmware preparation tool SHA-256 `be6e35cc368201bc932fc22d4941f8608a99b7fb70255c0620dbc541da6dcdea`
+- AIOS Link IPA SHA-256 `a9fdbe0e1c385100a403769e4fa6bf4b5f57d8c89205abc20c8887094e96d7d4`
+
 ## 0.4.1-alpha · 15 December 2026
 
 **Android setup patch. Native Apple Account sign-in remains unavailable.** On the physical 0.4.0 guest, Settings displayed Apple’s own account panel and email field. A tester reported that Continue did not advance. No authentication was verified. The [firmware profile check](tools/check_profile.py) confirms that both APKs carry the same firmware preparation tool. Its pinned source marks Setup Assistant complete and removes the Apple Account, AuthKit and iCloud jobs.
 
-The 0.4.1 host removes web account actions from the [setup screen](docs/screens/setup.png) and checks storage for downloads and local IPSW installation. It uses the unchanged Link 0.4 build 4, kernel and firmware preparation binary. There is no new permission compared with 0.4.0.
+The 0.4.1 host removes web account actions from the [setup screen](https://github.com/prabhu1980/AIOS/blob/v0.4.1-alpha/docs/screens/setup.png) and checks storage for downloads and local IPSW installation. It uses the unchanged Link 0.4 build 4, kernel and firmware preparation binary. There is no new permission compared with 0.4.0.
 
 - Android package `dev.aios.mobile` · version code 5 · APK SHA-256 `3f6b86391721e2c87623dba14a773f5dd269c5b2c5dad9ac90cf29217c3d29fa`
 - The Android 16 test emulator accepted the update over 0.3. Its installed APK matched the release file. Setup, storage text and the unsupported-CPU path passed. The setup screen showed no browser sign-in controls or credential fields.

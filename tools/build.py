@@ -68,7 +68,7 @@ def test():
     out.mkdir(exist_ok=True)
     tests = sorted(Path('tests').glob('*Test.java'))
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
-               'MessagePreviewText','QmiVoice','QmiSms','QmiSession']
+               'MessagePreviewText','QmiVoice','QmiSms','QmiNas','QmiSession','SideButtonState','JobReport']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
@@ -77,7 +77,10 @@ def package():
     apk = engine()
     if not preview:
         from kernel import build_kernel
+        from firmware import build_firmware
+        from services import apply as service_overlay
         kernel = build_kernel()
+        prep = build_firmware(service_overlay)
     app = work/'app'
     so = work/'libidroidpanel.so'
     run(bin_dir/'clang','--target=aarch64-linux-android29','-O2','-shared','-fPIC',
@@ -101,7 +104,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','5','--version-name','0.4.1-alpha',work/'res.zip')
+        '--version-code','6','--version-name','0.5.0-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))
@@ -115,6 +118,8 @@ def package():
             if name.startswith('assets/') or (not preview and name.startswith('lib/arm64-v8a/')):
                 if name == 'lib/arm64-v8a/libikernel.so':
                     out.writestr(name,kernel.read_bytes())
+                elif name == 'lib/arm64-v8a/libfwprep.so':
+                    out.writestr(name,prep.read_bytes())
                 else:
                     out.writestr(name,so.read_bytes() if name.endswith('/libidroidpanel.so') else src.read(name))
         out.write('CREDITS.md','assets/AIOS-CREDITS.md')

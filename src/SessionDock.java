@@ -16,11 +16,19 @@ final class SessionDock {
         Set<String> selected=a.getSharedPreferences("launcher",Context.MODE_PRIVATE)
             .getStringSet("pins",Collections.emptySet());
         int unit=Math.round(48*a.getResources().getDisplayMetrics().density);
-        Button floating=new Button(a);
-        floating.setText("Float iOS");floating.setAllCaps(false);
-        floating.setTextColor(ink);floating.setMinHeight(unit);
-        floating.setOnClickListener(v->{dismiss.run();a.floatSession();});
-        if(MainActivity.hasPip(a))box.addView(floating,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout controls=new LinearLayout(a);
+        controls.setGravity(Gravity.CENTER);
+        if(MainActivity.hasPip(a)){
+            Button floating=action(a,controls,ink,"Float iOS");
+            floating.setOnClickListener(v->{dismiss.run();a.floatSession();});
+        }
+        Button side=action(a,controls,ink,"Hold side");
+        side.setContentDescription("Press and hold the iOS side button");
+        side.setFilterTouchesWhenObscured(true);
+        // Tap, long press and accessibility activation all send one bounded hold.
+        side.setOnClickListener(v->{if(v.hasWindowFocus()&&v.isShown())a.holdSideButton(dismiss);});
+        side.setOnLongClickListener(View::performClick);
+        box.addView(controls,new LinearLayout.LayoutParams(-1,-2));
         if(selected.isEmpty())return;
         PackageManager pm=a.getPackageManager();
         int count=0;
@@ -61,5 +69,24 @@ final class SessionDock {
                 if(++count==8)break;
             }catch(PackageManager.NameNotFoundException|RuntimeException absent){/* stale pin */}
         }
+    }
+
+    private static Button action(MainActivity a,LinearLayout row,int ink,String label){
+        float scale=a.getResources().getDisplayMetrics().density;
+        int gap=Math.round(4*scale);
+        Button button=new Button(a);
+        button.setText(label);button.setAllCaps(false);
+        button.setTextColor(ink);button.setTextSize(13);
+        button.setMinWidth(0);button.setMinHeight(Math.round(48*scale));
+        button.setPadding(gap,gap,gap,gap);
+        android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+        shape.setColor(0x338f99a8);shape.setCornerRadius(17*scale);
+        button.setBackgroundTintList(null);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x4479b5ff),shape,null));
+        LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);
+        cell.setMargins(gap,gap,gap,gap);
+        row.addView(button,cell);
+        return button;
     }
 }

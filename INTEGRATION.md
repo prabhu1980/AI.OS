@@ -1,32 +1,47 @@
-# AIOS integration · 0.4.1-alpha
+# AIOS integration · 0.5.0-alpha
 
-**A signed in-place update from 0.2 to 0.4.0 succeeded on one physical ARM64 phone and the existing iOS guest booted. Apple’s Phone app still cannot place an Android SIM call. Apple Messages cannot receive Android SMS.** The host listened for a modem connection, but no guest client connected during the test.
+**0.5 has passed isolated radio tests. It has not run on a physical phone.** Apple Account sign-in, Siri, calls from Apple Phone and delivery to Apple Messages remain unverified. Use Android Phone and Messages for carrier service.
 
-AIOS targets the iPhone 14 profile with iOS 27.2.1 using the [iDroid v0.8 runtime by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Android owns the kernel, SIM, radios and app permissions. See [test evidence](STATUS.md), [compatibility](COMPATIBILITY.md) and [component credits](CREDITS.md).
+AIOS targets the iPhone 14 profile with iOS 27.2.1 using the [iDroid v0.8 runtime by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Android owns the kernel, SIM, radios and app permissions. See [test evidence](STATUS.md), [compatibility](COMPATIBILITY.md) and [credits](CREDITS.md).
+
+**Earlier phone test.** A signed 0.2 to 0.4.0 update preserved the existing guest. Link showed Android’s Wi-Fi route and speaker and reached Apple over HTTPS. Apple Phone produced no modem connection and both SIMs stayed idle. The Apple Account form opened, but Continue stalled. The 0.4.1 Android setup patch was tested on an emulator.
 
 ## Start a session
 
 Use **Start here** for setup. A configured installation can open its existing guest directly. The Android package and guest storage path stay the same across updates. Back up important data before upgrading.
 
-Once the guest signals Home Screen readiness, AIOS queues its bundled **AIOS Link 0.4 (build 4)** app. A queued status confirms staging only. Open Link inside iOS to use its controls. The host checks for a fresh build 4 marker from the active app. If Link is missing after setup or a guest reset, choose **Apps → Install or update AIOS Link**. The separate modem transport runs without the Link interface. On the test phone, Link displayed the Android Wi-Fi route and speaker, then passed its own HTTPS test inside iOS.
+After the iOS Home Screen is ready, AIOS queues **AIOS Link 0.4 (build 4)** once per companion build. The same Link build ships in 0.4 and 0.5. A queued status confirms staging only. Open Link inside iOS to use its controls. If it is missing, choose **Apps → Install or update AIOS Link**. The modem transport runs independently of the Link window.
 
 The session menu can open Android controls, launch up to eight pinned Android apps and float iOS on devices with picture-in-picture. Android apps run on Android. The guest installer accepts compatible, unencrypted packages. Use trusted packages and test data because the host and guest share an app sandbox.
+
+## Apple services and the side button
+
+The [firmware build](tools/firmware.py) brings in iDroid’s [v17 launch policy](https://github.com/tiann/iDroid/blob/03b47fa93074ccf5f3d329d1106899e22150f652/tools/fwprep/launchd.go#L228-L243). It restores on-demand jobs for Apple Account, AuthKit, iCloud, push and identity services. [AIOS adds](tools/services.py) the Siri knowledge, speech synthesis, Core Speech and Siri App Intents jobs, plus CommCenter, its mobile helper, callservicesd and imagent. On-demand jobs can start when requested. Their presence cannot establish that Apple accepts a sign-in or that a phone line works.
+
+On a cold boot the firmware helper refreshes the launch cache from its saved original. If that original is missing, the helper cannot recreate jobs already removed from the guest. The [startup check](BUILD.md) logs only counts for these three service groups to the Android `AIOSJobs` tag. These counts indicate configuration only.
+
+The profile still [marks Setup Assistant complete](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/data.go#L67-L76). Activation and device identity are unchanged. **Leave Apple Account fields blank.** Android setup has no web login.
+
+With iOS visible and unlocked, release both volume keys, open the floating quick menu and tap **Hold side**. The [side-button control](src/SideButton.java) waits up to 600 ms for the panel to regain focus, then holds the guest’s side key for 1.2 seconds. A volume key, focus loss, pause, picture-in-picture or teardown cancels the hold. Key events stay bound to the same panel connection. **Siri activation and speech are unverified.** Apple Intelligence is unsupported on this [iPhone 14 profile](https://support.apple.com/en-in/121115).
 
 ## What the QMUX modem layer does
 
 QMUX carries QMI requests and responses between a guest modem client and Android. A guest must open a channel before it can subscribe to messages or request a call.
 
-The [kernel overlay](tools/kernel_overlay.py) adds two guest character devices, `/dev/qmux1` and `/dev/qmux2`, to the rebuilt ARM64 compatibility kernel. The [channel opener](kernel/aios_radio.h) checks for a recognized iOS CommCenter executable path and a read-write open. It connects to [RadioLink](src/RadioLink.java) through local sockets that preserve packet boundaries. Both ends check the peer’s Android user ID. These checks operate within a shared app sandbox. Use trusted guest software.
+The [kernel overlay](tools/kernel_overlay.py) exposes `/dev/qmux1` and `/dev/qmux2` to recognized iOS CommCenter executable paths. The [channel opener](kernel/aios_radio.h) connects to [RadioLink](src/RadioLink.java) over local packet sockets. Both ends check the Android user ID.
+
+When both app-owned sockets are present, only CommCenter’s IOKit registry gains an `AppleBasebandPCIControl` service and two `AppleBasebandPCIInterface` services for `qmux1` and `qmux2`. The [adapter](kernel/aios_pci.h) supports type-0 clients, open and close, and synchronous nonblocking packet reads and writes up to 4,096 bytes. Asynchronous calls and out-of-line buffers are unsupported. The [global device tree still omits the baseband](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/registry.go#L511-L514).
 
 | QMI service | Implemented behavior |
 | --- | --- |
-| Control | [QmiSession](src/QmiSession.java) allocates and releases VOICE and Wireless Messaging Service (WMS) clients. It checks frame sizes, service, client and transaction identifiers. A closed connection loses its subscriptions. |
-| VOICE | A supported [Dial Call request](src/QmiVoice.java) containing a single full number can open Android’s call review while the guest has focus. The guest receives a failure response with no call ID. Android requires confirmation before it can place a separate call. Repeated transactions cannot open another review. |
+| Control | [QmiSession](src/QmiSession.java) reports the partial services, allocates and releases clients, and clears clients and subscriptions on channel sync or disconnect. |
+| Network Access Service (NAS) | [QmiNas](src/QmiNas.java) answers supported-message and serving-system queries. It can report a connected packet service and its radio technology. Voice registration stays unknown. |
+| VOICE | Dial is absent from the supported-message list. A [dial request](src/QmiVoice.java) can open Android review for one number while focused. It always returns failure with no guest call ID. Replaying the transaction cannot reopen review. |
 | WMS | A client must enable new-message reports and select a supported point-to-point delivery route. Exactly one channel must be subscribed. [QmiSms](src/QmiSms.java) encodes validated incoming 3GPP SMS segments as WMS event reports. Android handles the network acknowledgement. |
 
-**Why the stock apps are still blocked.** The pinned runtime [removes the baseband device](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/registry.go#L511-L514) and [disables cellular and messaging services](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/launchd.go#L148-L156). The new channels alone cannot register a phone line, establish iOS call state, route call audio or create an Apple Messages conversation. AIOS does not read the dial pad from the screen, simulate taps, or write to the Messages database.
+On Android 13 or later, [AndroidRadio](src/AndroidRadio.java) uses [READ_BASIC_PHONE_STATE](https://developer.android.com/reference/android/Manifest.permission#READ_BASIC_PHONE_STATE) for a single read per serving-system query. The active and default data subscriptions must agree, with a stable connected state and known network type. Otherwise the query reports information unavailable. No subscription identifier leaves Android. There is no continuous listener or cached reading.
 
-The [radio test](tests/radio/) passed on an Android emulator with a synthetic guest client. It exercised the native channel opener, call review request, failure response, WMS subscription, exact SMS bytes and pause/resume handling. The [Link test](tests/android/) also passed using simulated guest documents and pipes. Neither test placed a carrier call or delivered a real SMS to Apple Messages.
+The [radio test](tests/radio/) used a synthetic client on an Android emulator. It covered both interfaces, version discovery, short reads, missing phone-state permission, dial review and failure, WMS delivery and pause/resume. A real CommCenter connection, guest call lifecycle, audio routing and SMS conversation have not been demonstrated. AIOS never reads the keypad, simulates taps or writes to the Messages database.
 
 ## New SMS and consent
 
@@ -43,7 +58,7 @@ The [receiver](src/CarrierSms.java) listens for protected Android SMS broadcasts
 | Call with SIM | Select a number in Link or enter one. Android shows the number for review. Direct calls require phone permission and a separate **Call now** tap. The Android dialer is also available. Use Android Phone for short or emergency numbers. |
 | Messages | Link prepares an Android SMS draft. Review and send in Android. An iOS Shortcut for calls opens the dialer. A Shortcut for SMS opens a draft. Neither action sends automatically. |
 | Message previews | Opt in under **Sync** and grant Android notification access. AIOS forwards only eligible new message notifications from the default SMS app while Link is active and AIOS is focused, unlocked and outside picture-in-picture. When a sender label is a recognized 10–15 digit phone number, only its last two digits are shown. Link clears the preview after 30 seconds or when inactive. AIOS asks Link to clear the preview on Android focus loss. This is best effort. There is no history or retry queue. |
-| FaceTime and Apple Account | Share or paste a FaceTime invitation to join in Chrome or Edge. The host setup has no Apple Account login. Apple’s own Settings form opens, but the runtime disables the services it needs. Native Apple Account sign-in, iCloud sync, App Store downloads, iMessage, FaceTime and Apple Watch pairing are unavailable. |
+| FaceTime | Share or paste a FaceTime invitation to join in Chrome or Edge. Native FaceTime, iMessage, iCloud sync, App Store downloads and Apple Watch pairing remain unsupported. |
 
 **Android notification access covers all apps.** Turning previews off stops forwarding. Revoke Android access separately in Settings. Message and clipboard filters can miss sensitive text. Disable both before handling secrets. On Android 8–12, hiding the guest from Recents also blocks screenshots while previews are enabled.
 

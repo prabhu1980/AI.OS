@@ -116,7 +116,8 @@ final class RadioLink {
         long when = generation;
         Channel ch = subscriber();
         QmiSession session = ch == null ? null : ch.session;
-        if (foreground != a || session == null || pdus == null || pdus.length == 0 || pdus.length > 16
+        long recipient = session == null ? 0 : session.smsSubscription();
+        if (foreground != a || session == null || recipient == 0 || pdus == null || pdus.length == 0 || pdus.length > 16
                 || !a.hasWindowFocus() || !CarrierSms.allowed(a) || !delivering.compareAndSet(false,true)) {
             clear(pdus);
             return;
@@ -125,14 +126,19 @@ final class RadioLink {
             byte[][] payloads = new byte[pdus.length][];
             try {
                 synchronized (session) {
-                    if (session != ch.session) return;
+                    if (session != ch.session || session.smsSubscription() != recipient) return;
                     for (int i = 0; i < pdus.length; i++) {
                         payloads[i] = session.incoming(pdus[i]);
                         if (payloads[i] == null) return;
                     }
-                    for (byte[] frame : payloads) {
+                }
+                for (byte[] frame : payloads) {
+                    // Check Android permissions and focus outside the session lock.
+                    if (!CarrierSms.allowed(a) || subscriber() != ch) return;
+                    synchronized (session) {
                         if (when != generation || foreground != a || current != ch.owner()
-                                || !CarrierSms.allowed(a) || !ch.send(frame)) return;
+                                || session != ch.session || session.smsSubscription() != recipient
+                                || !ch.send(frame)) return;
                     }
                 }
             } finally {
@@ -186,7 +192,7 @@ final class RadioLink {
                         peer = sock;
                         if (current != owner() || sock.getPeerCredentials().getUid() != android.os.Process.myUid())
                             continue;
-                        session = new QmiSession(this::request);
+                        session = new QmiSession(this::request, this::network);
                         Log.i(TAG, "Guest opened QMUX channel");
                         serve(sock);
                     } catch (IOException | RuntimeException disconnected) {
@@ -203,13 +209,24 @@ final class RadioLink {
             }
         }
 
+        private QmiNas.State network() {
+            MainActivity a = foreground;
+            long epoch = generation;
+            if (a == null || current != owner()) return QmiNas.State.UNKNOWN;
+            QmiNas.State sample = AndroidRadio.read(a.getApplicationContext());
+            return current == owner() && a == foreground && generation == epoch
+                    ? sample : QmiNas.State.UNKNOWN;
+        }
+
         void request(String number) {
             MainActivity a = foreground;
             if (a == null) return;
             long since = SystemClock.uptimeMillis(), epoch = generation;
             QmiSession source = session;
+            int client = source == null ? 0 : source.voiceClient();
             MAIN.post(() -> {
-                if (source != null && source == session && current == owner() && a == foreground
+                if (source != null && source == session && client != 0 && source.voiceClient() == client
+                        && current == owner() && a == foreground
                         && epoch == generation && SystemClock.uptimeMillis() - since < 1500
                         && a.hasWindowFocus() && !a.isFinishing() && !a.isDestroyed())
                     SimCall.review(a, number);

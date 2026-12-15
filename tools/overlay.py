@@ -31,6 +31,7 @@ def overlay(app):
         (app/'res/drawable'/(name+'.xml')).unlink()
     manifest = app/'AndroidManifest.xml'
     change(manifest,'<application','''<uses-permission android:name="android.permission.CALL_PHONE"/>
+    <uses-permission android:name="android.permission.READ_BASIC_PHONE_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_SMS"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
@@ -173,6 +174,23 @@ def overlay(app):
     change('MainActivity','resumed = true;', 'resumed = true;\n        if (panel != null) panel.live.foreground(!isInPictureInPictureMode());')
     change('MainActivity','resumed = false;', 'resumed = false;\n        if (panel != null) panel.live.foreground(false);')
     change('MainActivity','if (quickActions != null) quickActions.setActive(resumed && !small);','if (panel != null) panel.live.foreground(resumed && !small);\n        if (quickActions != null) quickActions.setActive(resumed && !small);')
+    change('GuestFiles', '''if (!p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) p.destroy();
+            else if (p.exitValue() != 0) Log.w(TAG, "fwprep job failed (files/fwprep-job.log)");''',
+           '''if (!p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroy();
+                Log.w("AIOSJobs", "Guest service preparation timed out");
+            } else if (p.exitValue() != 0) {
+                Log.w("AIOSJobs", "Guest service preparation failed");
+            } else if (Device.current(c) == Device.PHONE) {
+                File log = new File(root.getParentFile(), "fwprep-job.log");
+                if (log.isFile() && log.equals(log.getCanonicalFile())) {
+                    try (InputStream stream = new FileInputStream(log)) {
+                        String report = JobReport.read(stream);
+                        if (report != null) Log.i("AIOSJobs", report);
+                        else Log.w("AIOSJobs", "No on-demand service counts available");
+                    }
+                }
+            }''')
     change('Kernel','NetworkLink.start(c, home(c));','''NetworkLink.start(c, home(c));
         RadioLink.boot(c);''')
     change('Kernel','static synchronized void shutdown() {','''static synchronized void shutdown() {
@@ -285,3 +303,5 @@ def overlay(app):
     network_overlay(change, java)
     shutil.copytree('src', java, dirs_exist_ok=True)
     shutil.copytree('res', app/'res', dirs_exist_ok=True)
+    from side_button import apply as apply_side_button
+    apply_side_button(app)
