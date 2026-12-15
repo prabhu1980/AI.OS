@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="bridge_access_label">AIOS Bridge</string>
+    <string name="bridge_access_summary">Open the bridge with the accessibility button</string>
+    <string name="bridge_access_description">Use the Android accessibility button to open AIOS Bridge in one tap. It does not read your screen, capture keys, control other apps or copy text. You choose what to transfer inside AIOS. You can turn this shortcut off anytime.</string>
+    <string name="bridge_access_failed">Open AIOS from your home screen to use the bridge.</string>
+    <string name="bridge_settings_missing">This shortcut is unavailable. Open Android Settings directly.</string>
+    <string name="bridge_busy">A transfer is already in progress.</string>
+    <string name="bridge_start_first">Start the iPhone session and wait for the iOS Home Screen before transferring text.</string>
+    <string name="bridge_send_empty">Type or paste some text first.</string>
+    <string name="bridge_failed">No transfer was confirmed. Check the guest clipboard, install or update the assistant if needed, and allow paste in iOS.</string>
+    <string name="bridge_expired">The transfer timed out. Open the bridge to try again.</string>
+    <string name="bridge_progress">Waiting for the iOS assistant…</string>
+    <string name="bridge_sent">Text copied to iOS</string>
+    <string name="bridge_no_text">The iOS clipboard returned no text. Copy text in iOS and allow paste when prompted.</string>
+    <string name="bridge_android">Android clipboard unavailable. Open the bridge to try again.</string>
+</resources>

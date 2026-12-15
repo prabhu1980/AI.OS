@@ -1,0 +1,13 @@
+<resources>
+    <color name="aios_ink">#050B1D</color>
+    <style name="Console" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#2856D6</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/aios_ink</item>
+    </style>
+    <style name="ConsoleDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#A7C5FF</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/aios_ink</item>
+    </style>
+</resources>

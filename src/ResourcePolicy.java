@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.aios.mobile;
+
+/** Pure decision for iPhone boots. Inputs are bytes and Android thermal status codes. */
+final class ResourcePolicy {
+    static final String ADAPTIVE = "adaptive", RESPONSIVE = "responsive", MANUAL = "manual";
+    private static final long GIB = 1L << 30;
+    private static final int MODERATE = 2, SEVERE = 3;
+
+    final boolean reduceScale;
+    final int capHz; // Zero delegates to the guest's automatic rate.
+    final String reason;
+
+    private ResourcePolicy(boolean reduceScale, int capHz, String reason) {
+        this.reduceScale = reduceScale;
+        this.capHz = capHz;
+        this.reason = reason;
+    }
+
+    static String normalize(String mode) {
+        return MANUAL.equals(mode) || RESPONSIVE.equals(mode) ? mode : ADAPTIVE;
+    }
+
+    static ResourcePolicy decide(String mode, long total, long available, long threshold,
+                                 boolean lowMemory, boolean saver, int thermal) {
+        if (MANUAL.equals(mode)) return new ResourcePolicy(false, 0, "Runtime settings");
+        if (thermal >= SEVERE) return new ResourcePolicy(true, 30, "High heat");
+        if (lowMemory || (total > 0 && available <= threshold))
+            return new ResourcePolicy(true, 30, "Low memory");
+        if (thermal >= MODERATE) return new ResourcePolicy(true, 60, "Thermal limit");
+        if (saver) return new ResourcePolicy(true, 60, "Battery saver");
+        if (total <= 0) return new ResourcePolicy(true, 60, "RAM status unavailable");
+
+        // Initial tuning targets, not guaranteed guest memory requirements. Leave
+        // Android's low-memory threshold untouched. Never allocate a reserve.
+        long margin = Math.max(2 * GIB, Math.min(3 * GIB, total / 4));
+        if (available - Math.max(0, threshold) < margin)
+            return new ResourcePolicy(true, 60, "Limited free RAM");
+        // At fixed logical width, 2x renders 4/9 of the pixels of 3x.
+        if (RESPONSIVE.equals(mode)) return new ResourcePolicy(true, 0, "Fewer pixels");
+        return new ResourcePolicy(false, 0, "");
+    }
+
+    int scale(int requested) {
+        return reduceScale ? 2 : requested;
+    }
+
+    int refresh(int requested) {
+        if (capHz == 0) return requested;
+        return requested == 0 ? capHz : Math.min(requested, capHz);
+    }
+}

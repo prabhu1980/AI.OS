@@ -1,0 +1,170 @@
+"""Apply AIOS to a verified pristine upstream app tree. Reject missing hooks."""
+from pathlib import Path
+import shutil
+
+PACKAGE = 'dev.aios.mobile'
+OLD = 'dev.idroid.panel'
+
+
+def overlay(app):
+    java = app / 'src/dev/aios/mobile'
+    java.parent.mkdir(parents=True, exist_ok=True)
+    (app / 'src/dev/idroid/panel').rename(java)
+    for file in app.rglob('*'):
+        if file.suffix not in ('.xml','.java','.c'):
+            continue
+        value = file.read_text(encoding='utf-8').replace(OLD, PACKAGE)
+        if file.suffix == '.xml':
+            # The intact upstream companion is a separate, named guest component.
+            value = value.replace('iDroid Assistant','__UPSTREAM_HELPER__').replace('iDroid','AIOS')
+            value = value.replace('__UPSTREAM_HELPER__','iDroid Assistant')
+        if file.suffix == '.c':
+            value = value.replace('Java_dev_idroid_panel_', 'Java_dev_aios_mobile_')
+        file.write_text(value, encoding='utf-8')
+
+    def change(file, old, new, count=1):
+        file = (java / (file+'.java')) if isinstance(file, str) else file
+        text = file.read_text(encoding='utf-8')
+        if text.count(old) != count:
+            raise ValueError(f'Unexpected hook in {file.name}: {old}')
+        file.write_text(text.replace(old,new), encoding='utf-8')
+
+    for name in ('ic_launcher_foreground','ic_launcher_monochrome'):
+        (app/'res/drawable'/(name+'.xml')).unlink()
+    manifest = app/'AndroidManifest.xml'
+    change(manifest,'<application','''<queries>
+        <intent><action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/></intent>
+    </queries>
+    <application''')
+    start = '            <intent-filter>'
+    source = manifest.read_text(encoding='utf-8')
+    old = source[source.index(start):source.index('        </activity>')]
+    change(manifest, old, '''        </activity>
+        <service android:name=".BridgeAccess" android:label="@string/bridge_access_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/bridge_access"/>
+        </service>
+        <activity android:name=".ConsoleActivity" android:exported="true"
+            android:launchMode="singleTop" android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Console">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+'''+old)
+    change(manifest,'android:name=".MainActivity"\n            android:exported="true"',
+           'android:name=".MainActivity"\n            android:exported="false"')
+    change('Device','new Device[] {PHONE, PAD, MAC, WATCH}', 'new Device[] {PHONE}')
+    change('Setup','''boolean arm64 = false;
+        for (String abi : Build.SUPPORTED_64_BIT_ABIS) arm64 |= abi.equals("arm64-v8a");''',
+           '''boolean arm64 = Build.SUPPORTED_64_BIT_ABIS.length > 0
+                && "arm64-v8a".equals(Build.SUPPORTED_64_BIT_ABIS[0]);''')
+    change('Setup','if (!line.startsWith("Features")) continue;', '''if (line.startsWith("vendor_id") || line.startsWith("cpu family"))
+                    return new CpuCheck("", null, true);
+                if (!line.startsWith("Features")) continue;''')
+    change('SetupActivity','getString(R.string.welcome_choose)', '"iPhone 14  ·  iOS 27.2.1"')
+    change('SetupActivity','text(body, getText(R.string.welcome_note), 13, GREY);',
+           '''text(body, "Experimental. Only use firmware you are authorized to run on this device. "
+                + "Apple software is separate and subject to its licence.", 15, GREY);''')
+    change('MotionSensors','private final Sensor rotation, rate, userAcceleration;',
+           'private final Sensor rate, userAcceleration;\n    private final RotationSource rotation;')
+    change('MotionSensors','rotation = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);','')
+    change('MotionSensors','handler = new Handler(thread.getLooper());',
+           'handler = new Handler(thread.getLooper());\n        rotation = new RotationSource(manager, handler);')
+    change('MotionSensors','if (rotation == null) return;', 'if (!rotation.available()) return;')
+    change('MotionSensors','if (micros[sensor] != 0) manager.unregisterListener(motion);',
+           'if (micros[sensor] != 0) { rotation.stop(); manager.unregisterListener(motion); }')
+    change('MotionSensors','manager.registerListener(motion, rotation, at, handler);',
+           'if (!rotation.start(motion, at)) { micros[sensor] = 0; return; }')
+    change('MotionSensors','manager.unregisterListener(this);','rotation.stop();\n        manager.unregisterListener(this);')
+    change('Kernel','int quality = prefs.getInt(PhoneDisplay.SCALE, 3);',
+           'int quality = Performance.scale(c, prefs.getInt(PhoneDisplay.SCALE, 3));')
+    change('Gpu','int limit = RefreshMode.current(c).hz;',
+           'int limit = Performance.refresh(c, RefreshMode.current(c).hz);',2)
+    for cls in ('SetupActivity','MainActivity'):
+        change(cls, 'UpdateCheck.onLaunch(this);','// Automatic release checks disabled.')
+    change('UpdateCheck','"tiann/iDroid"', '"prabhu1980/AIOS"')
+    change('ExitReport','return "iDroid "', 'return "AIOS "')
+    change('SettingsActivity','label(head, "iDroid",','label(head, "AIOS",')
+    change('SettingsActivity','https://idroid.run','https://github.com/prabhu1980/AIOS')
+    change('SettingsActivity','"idroid.run"','"AIOS on GitHub"')
+    change('SettingsActivity','"- iDroid: "', '"- AIOS: "')
+    # The fork publishes experimental builds, not the original project's beta feed.
+    settings = (java/'SettingsActivity.java').read_text(encoding='utf-8')
+    update_block = settings[settings.index('        updateDetail = row(g,'):settings.index('        g = group(getString(R.string.settings_device));')]
+    if 'R.string.settings_beta_note' not in update_block: raise ValueError('Settings structure changed')
+    change('SettingsActivity', update_block, '''        row(g, "AIOS releases", getString(R.string.settings_version, version()),
+                v -> UpdateCheck.open(this, SOURCE + "/releases"));
+''')
+    change('SettingsActivity','paragraph(getString(R.string.about_trademark));',
+           'paragraph("Based on iDroid v0.8 by tiann and contributors. Independently modified by the AIOS project.");')
+    change('SettingsActivity','if (hasAsset("NOTICES.txt"))',
+           '''row(g, "AIOS credits", "Sources and modifications", v -> showText("AIOS-CREDITS.md"));
+        if (hasAsset("NOTICES.txt"))''')
+    change('UpdateCheck','"iDroid/" + current','"AIOS/" + current')
+    change(app/'res/values/strings.xml','Installing in iOS. Wait for the AIOS icon.',
+           'Installing iDroid Assistant. Check the iOS Home Screen.')
+    # External shares and the picker go through the same confirmation.
+    change('InstallActivity','''super.onCreate(savedInstanceState);
+        finish();''','''super.onCreate(savedInstanceState);
+        if (Setup.needed(this)) {
+            Toast.makeText(this, R.string.ipa_no_ios, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this, R.style.Idroid_Dialog)
+                .setTitle("Install in iOS?")
+                .setMessage("Only install applications from sources you trust. Guest code shares the AIOS app sandbox.")
+                .setNegativeButton("Cancel", (d, w) -> finish())
+                .setOnCancelListener(d -> finish())
+                .setPositiveButton("Install", (d, w) -> {
+                    try { installConfirmed(); }
+                    catch (RuntimeException invalid) {
+                        Toast.makeText(this, R.string.ipa_invalid_selection, Toast.LENGTH_LONG).show();
+                    } finally { finish(); }
+                }).show();
+    }
+    private void installConfirmed() {''')
+    change('InstallActivity','for (Uri u : files(getIntent())) {','''for (Uri u : files(getIntent())) {
+            if (u == null || !"content".equals(u.getScheme()) || u.getAuthority() == null
+                    || u.getAuthority().equals(LogProvider.AUTHORITY)) continue;''')
+    change('PanelView','new BootAnimation()', 'new BootAnimation(getResources())')
+    change('MainActivity','super.onResume();','''super.onResume();
+        if (panel != null) GuestRequests.resume(this);''')
+    for hook in ('onPause','onDestroy'):
+        change('MainActivity',f'protected void {hook}() {{',f'protected void {hook}() {{\n        GuestRequests.pause(this);')
+    change('MainActivity','private void openCameraLink() {','''private void openCameraLink() {
+        if (!getSharedPreferences("panel", MODE_PRIVATE).getBoolean(CameraLink.ENABLED, true)) {
+            if (camera != null) { camera.close(); camera = null; }
+            return;
+        }''')
+    for cls in ('GuestQuickActions','SettingsActivity'):
+        change(cls,'prefs.getBoolean(QuickButton.ENABLED, false)','prefs.getBoolean(QuickButton.ENABLED, true)')
+    change('GuestQuickActions','LinearLayout navigation = row(box);','''for (String item : new String[]{"AIOS Bridge", "Call or message", "Shared files", "Hardware"}) {
+            android.widget.Button action = new android.widget.Button(activity);
+            action.setText(item); action.setAllCaps(false); action.setMinHeight(dp(48));
+            action.setOnClickListener(v -> { close(); ConsoleActivity.fromPanel(activity, item); });
+            box.addView(action);
+        }
+        LinearLayout navigation = row(box);''')
+    change('Installer','private static void installHelper(Context context, Device device) {','''static void installLink(Context context) {
+        installBundled(context, Device.PHONE, "assets/link/");
+    }
+    private static void installHelper(Context context, Device device) {
+        installBundled(context, device, "assets/share/");
+    }
+    private static void installBundled(Context context, Device device, String prefix) {''')
+    change('Installer','GuestFiles.copy(c, "assets/share/", stage)', 'GuestFiles.copy(c, prefix, stage)')
+    change('Installer','toast(c, c.getString(R.string.share_pending));',
+           'toast(c, prefix.equals("assets/link/") ? "AIOS Link queued. Check the iOS Home Screen." : c.getString(R.string.share_pending));')
+    shutil.copytree('src', java, dirs_exist_ok=True)
+    shutil.copytree('res', app/'res', dirs_exist_ok=True)
