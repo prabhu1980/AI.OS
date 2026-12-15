@@ -56,7 +56,7 @@ See [compatibility](COMPATIBILITY.md), [integration](INTEGRATION.md) and [build 
 | UI | Checked launcher, Apple Account handoff to Chrome, synthetic FaceTime invitation and clearing, app pins, Wi-Fi, mobile and Bluetooth controls, speaker routing dialog, motion sample and performance preferences. Reviewed light 1080 × 2400, dark 720 × 1720 at 130% font size, and recorded launcher motion. |
 | Local text suggestions | The classifier selected the expected action on 15 of 15 held-out examples. These examples are a regression check. Everyday accuracy is unknown. |
 
-[Setup](docs/screens/setup.png) · [Device controls](docs/screens/device.png) · [Motion sample](docs/screens/motion.png) · [Draft using a fictional number](docs/screens/phone.png)
+[Setup](https://github.com/prabhu1980/AIOS/blob/v0.3.0-alpha/docs/screens/setup.png) · [Device controls](docs/screens/device.png) · [Motion sample](docs/screens/motion.png) · [Draft using a fictional number](docs/screens/phone.png)
 
 ### Release identity
 

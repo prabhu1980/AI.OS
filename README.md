@@ -2,25 +2,36 @@
 <h1 align="center">AIOS</h1>
 <p align="center">An experimental iOS environment for ARM64 Android.<br>Made in India <img src="docs/india.png" width="24" height="16" alt="Indian flag"> with ❤️ by Purpledrops</p>
 
-**AIOS runs ARM64 iOS user space locally on Android.** It includes AIOS Link, a native iOS companion for exchanging files and text with Android. The aim is to edit a document in an iOS app and bring it back to the same phone’s Android storage.
+**AIOS runs iOS user space locally on an ARM64 Android phone.** The APK includes AIOS Link, a native iOS app for working with Android files, sharing text and checking connectivity from inside iOS. The runtime builds on [iDroid by tiann and contributors](CREDITS.md).
 
-**0.4.1-alpha** removes the Android browser account steps and checks available space before setup. Apple’s sign-in form opens in iOS Settings, but the required services are disabled. **Leave the account fields blank.** This patch does not enable Apple Account sign-in.
+[Download 0.4.1-alpha for ARM64](https://github.com/prabhu1980/AIOS/releases/download/v0.4.1-alpha/AIOS-v0.4.1-alpha-arm64.apk) · [SHA-256 checksums](https://github.com/prabhu1980/AIOS/releases/download/v0.4.1-alpha/SHA256SUMS.txt) · [Release notes](https://github.com/prabhu1980/AIOS/releases/tag/v0.4.1-alpha) · [Build](BUILD.md)
 
-**0.4.0-alpha was tested on a Samsung SM-S948B running Android 17.** The existing iOS installation reached its Home Screen after an in-place update from 0.2. Apple’s Phone app and AIOS Link both opened. Link read Android’s Wi-Fi status and reached Apple over HTTPS. **Apple Phone could not place a call. Apple Messages cannot receive Android SMS.** The new experimental modem transport waited for an iOS client that never connected. Native iCloud sign-in and the App Store are also unavailable.
+Use a spare ARM64 phone with LSE atomics. Aim for 8 GB of RAM and 50 GB of free storage. The development-signed APK contains no Apple firmware. [Installation and update instructions](#install-or-update)
 
-[Download ARM64 APK](https://github.com/prabhu1980/AIOS/releases/download/v0.4.1-alpha/AIOS-v0.4.1-alpha-arm64.apk) · [Release and checksums](https://github.com/prabhu1980/AIOS/releases/tag/v0.4.1-alpha) · [What works and what’s missing](COMPATIBILITY.md) · [Test evidence](STATUS.md) · [Build](BUILD.md) · [Credits](CREDITS.md)
+## What works today
+
+| Feature | Latest result |
+| --- | --- |
+| Setup and upgrades | 0.4.1 checks storage and removes browser account setup. The update passed on an Android 16 emulator. |
+| iOS on a physical phone | On a Samsung SM-S948B running Android 17, the 0.2 → 0.4.0 update preserved the existing guest. It reached the Home Screen and opened AIOS Link. |
+| Internet inside iOS | Link displayed Android’s Wi-Fi status and received an HTTPS response from Apple on the Samsung. Cellular handover remains unverified. |
+| Files and clipboard | Two-way transfers passed with simulated guest storage and clipboard pipes. A full round trip on a physical phone remains unverified. |
+| Apple Account | Settings opens the form, but Continue stalls. Required services are disabled. **Leave account fields blank.** Native iCloud sign-in and App Store downloads are unavailable. |
+| Apple Phone and Messages | The stock Phone app could not place a call. Messages cannot receive Android SMS. The guest never connected to the experimental modem transport. |
+
+[Full compatibility table](COMPATIBILITY.md) · [Device and emulator results](STATUS.md) · [How the integration works](INTEGRATION.md)
 
 <p align="center">
-  <img src="docs/screens/home.png" width="30%" alt="AIOS home and device requirements">
+  <img src="docs/screens/setup.png" width="30%" alt="AIOS setup with network settings and a free storage check">
   <img src="docs/screens/files.png" width="30%" alt="Folder permissions and file sharing on Android">
   <img src="docs/screens/sync.png" width="30%" alt="Clipboard and message preview settings">
 </p>
 
-The screenshots and [launcher animation](https://github.com/prabhu1980/AIOS/releases/download/v0.3.0-alpha/AIOS-animation.mp4) show the 0.3 Android host on a test emulator. Its CPU fails the guest boot check by design.
+These Android emulator screenshots show setup in 0.4.1 and the Files and Sync screens in 0.3. [Watch the 0.3 launcher animation](https://github.com/prabhu1980/AIOS/releases/download/v0.3.0-alpha/AIOS-animation.mp4).
 
 ## What to try in AIOS Link
 
-These are companion workflows. Test results for each path are in the [compatibility table](COMPATIBILITY.md).
+Open AIOS Link from the iOS Home Screen. Android handles the final call confirmation, message composer and radio controls.
 
 **Files** — On Android open **AIOS → Files → Choose a folder to browse in iOS**. Grant read access to a folder containing test files. In the guest, initialize **On My iPhone** in Files, then open **AIOS Link → Files → Browse Android files**. Pick a document and approve its copy. Look for it in **Files → On My iPhone → AIOS**. For automatic transfers in both directions, set up a separate sync folder. The Android originals in your read-only folder stay unchanged.
 
@@ -32,10 +43,22 @@ An iOS Shortcut can use `aioslink://call?number=%2B12025550178` or `aioslink://s
 
 ## Install or update
 
-1. Use a spare high-end ARM64 Android phone with LSE atomics. Aim for at least 8 GB RAM and 50 GB free for setup. Check [upstream requirements](https://github.com/tiann/iDroid/blob/v0.8/KNOWN-ISSUES.md). Avoid running multiple copies of the engine.
+1. Check the [upstream requirements](https://github.com/tiann/iDroid/blob/v0.8/KNOWN-ISSUES.md) and [known limitations](COMPATIBILITY.md). Avoid running multiple copies of the engine.
 2. Check the APK digest against the release checksums. This is a development-signed build. **Updating from 0.1 through 0.4.0?** Back up important data, shut down the guest, install the new APK over the existing app and choose **Update**. Keep the existing app and storage. Stop if Android reports a signing conflict. We tested the 0.2 to 0.4.0 upgrade on a populated phone. The 0.4.1 Android update was tested on an emulator.
 3. For a new installation, open **Start here**. The target is the runtime’s iPhone 14 profile (`iPhone14,7`, iOS 27.2.1, build `24B156`). No Apple software is included. Review [Apple’s software licence agreements](https://www.apple.com/legal/sla/) and use only software you have permission to run. AIOS grants no additional rights.
-4. A configured installation can resume directly. After the guest reports Home ready, AIOS queues Link automatically. This updates the companion and leaves the iOS version alone. If Link is missing, use **Apps → Install or update AIOS Link**. There is no separate Android assistant to download. Other installed apps are left in place.
+4. A configured installation can resume directly. Once the iOS Home Screen is ready, AIOS queues Link automatically for each new companion build. Version 0.4.1 keeps the same Link build as 0.4.0. If Link is missing, use **Apps → Install or update AIOS Link**. No separate Android assistant is required.
+
+### Verify the download
+
+Compare the APK’s SHA-256 digest with the [published checksum file](https://github.com/prabhu1980/AIOS/releases/download/v0.4.1-alpha/SHA256SUMS.txt). In PowerShell, run this command in the download folder.
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\AIOS-v0.4.1-alpha-arm64.apk
+```
+
+### If a clipboard prompt mentions iDroid Assistant
+
+AIOS 0.2 included the older assistant. The 0.4 releases bundle only AIOS Link. Check the version in **Device → About AIOS** and reopen Link in iOS. An operating system paste permission prompt can still appear. If the old name persists, [report the screen and app version](https://github.com/prabhu1980/AIOS/issues) using sample text. Keep account details, phone numbers and clipboard contents private.
 
 ## How it works
 
