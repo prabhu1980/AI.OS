@@ -35,6 +35,10 @@ public final class LabOverrideTest {
         catch (IllegalArgumentException expected) { rejected = true; }
         check(rejected);
         check(!LabOverride.invalid().engaged() && LabOverride.invalid().batteryPercent() == null);
+        check(LabOverride.nextBars(null) == 0 && LabOverride.nextBars(0) == 2
+                && LabOverride.nextBars(2) == 4 && LabOverride.nextBars(4) == null);
+        check(LabOverride.nextBattery(null) == 15 && LabOverride.nextBattery(15) == 100
+                && LabOverride.nextBattery(100) == null);
         System.out.println("LabOverrideTest passed");
     }
 }

@@ -202,15 +202,11 @@ final class HardwarePanel {
     }
 
     private void cycleBars() {
-        Integer current = labNow().bars();
-        Integer next = current == null ? 0 : current == 0 ? 2 : current == 2 ? 4 : null;
-        saveLab(labNow().withBars(next));
+        saveLab(labNow().withBars(LabOverride.nextBars(labNow().bars())));
     }
 
     private void cycleBattery() {
-        Integer current = labNow().batteryPercent();
-        Integer next = current == null ? 15 : current == 15 ? 100 : null;
-        saveLab(labNow().withBattery(next));
+        saveLab(labNow().withBattery(LabOverride.nextBattery(labNow().batteryPercent())));
     }
 
     private void cycleFix() {

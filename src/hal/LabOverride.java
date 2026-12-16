@@ -59,6 +59,21 @@ public final class LabOverride {
     public double longitude() { return longitude; }
     public float accuracy() { return accuracy; }
 
+    /** Host, then 0, 2, 4, then the host again. The reset stays a null Integer. */
+    public static Integer nextBars(Integer current) {
+        if (current == null) return 0;
+        if (current.intValue() == 0) return 2;
+        if (current.intValue() == 2) return 4;
+        return null;
+    }
+
+    /** Host, then 15, 100, then the host again. The reset stays a null Integer. */
+    public static Integer nextBattery(Integer current) {
+        if (current == null) return 15;
+        if (current.intValue() == 15) return 100;
+        return null;
+    }
+
     public LabOverride withAirplane(Boolean value) { return copy(value, bars, battery, latitude, longitude, accuracy); }
     public LabOverride withBars(Integer value) { return copy(airplane, value, battery, latitude, longitude, accuracy); }
     public LabOverride withBattery(Integer value) { return copy(airplane, bars, value, latitude, longitude, accuracy); }
