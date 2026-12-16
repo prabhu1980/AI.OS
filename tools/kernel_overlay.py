@@ -53,12 +53,12 @@ def iokit(path: Path):
 namespace idroid { extern char g_exe_path[1024]; }
 '''),
         ('void load() {', '''
-aios_pci::Interface radio_ports[3];
-int radio_nodes[3] = {-1, -1, -1};
+aios_pci::Interface radio_ports[aios_pci::kCount];
+int radio_nodes[aios_pci::kCount] = {-1, -1, -1, -1};
 
 int radio_index(int node) {
   if (node >= 0)
-    for (int n = 0; n < 3; ++n) if (radio_nodes[n] == node) return n;
+    for (int n = 0; n < aios_pci::kCount; ++n) if (radio_nodes[n] == node) return n;
   return -1;
 }
 
@@ -72,9 +72,9 @@ void add_radio() {
     if (n.cls == "IOResources" && parent < 0) parent = static_cast<int>(i);
     if (n.id > top) top = n.id;
   }
-  if (parent < 0 || top > UINT64_MAX - 3) return;
+  if (parent < 0 || top > UINT64_MAX - aios_pci::kCount) return;
   auto str = [](const char* name) { Value v; v.t = Value::kString; v.s = name; return v; };
-  for (int port = 0; port < 3; ++port) {
+  for (int port = 0; port < aios_pci::kCount; ++port) {
     const auto& spec = aios_pci::services[port];
     Node n;
     n.name = spec.name;
@@ -90,6 +90,8 @@ void add_radio() {
       set_prop(n.props, "ABPInterfaceProtocol", str(spec.name));
       set_prop(n.props, "ABPInterfaceUnit", make_num(0, 32));
     }
+    if (!std::strcmp(spec.cls, "AppleBasebandPCIControl"))
+      set_prop(n.props, "bootstage", make_num(3, 32));
     radio_nodes[port] = static_cast<int>(g_nodes.size());
     g_nodes[parent].children.push_back(radio_nodes[port]);
     g_nodes.push_back(std::move(n));

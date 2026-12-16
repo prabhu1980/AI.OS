@@ -20,8 +20,8 @@ static bool exchange(const char* root) {
         Interface channel;
         const auto& s = services[i];
         const uint8_t request[] = {1,11,0,0,0,0,0,0x80,0x21,0,0,0};
-        const uint8_t reply[] = {1,42,0,128,0,0,1,128,33,0,31,0,2,4,0,0,0,0,0,1,21,0,4,
-                0,0,0,1,0,3,0,0,1,0,5,0,0,1,0,9,0,0,1,0};
+        const uint8_t reply[] = {1,52,0,128,0,0,1,128,33,0,41,0,2,4,0,0,0,0,0,1,31,0,6,
+                0,0,0,1,0,2,0,0,1,0,3,0,0,1,0,5,0,0,1,0,9,0,0,1,0,11,0,0,1,0};
         uint8_t buf[64]{};
         auto call = [&](int owner, int op, uint32_t max = 0) {
             len = max;

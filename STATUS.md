@@ -1,5 +1,9 @@
 # AIOS status
 
+## Source after 0.5.0-alpha · 16 December 2026
+
+The virtual line in this tree is covered by the JVM suites: discovery now lists DMS and UIM, a dial returns a call id and three call-state indications, and a replay does not open Android. No physical phone has booted this tree. The 0.5.0-alpha results below still describe the last published APK. Simulated voice registration is not a carrier result. Apple Account sign-in is still blocked on attestation, as [EMULATION.md](EMULATION.md) records.
+
 ## 0.5.0-alpha · 15 December 2026
 
 **Android and isolated protocol tests passed. No physical phone has run this build.** Use a spare device and test data. Native Apple Account verification, Siri, calls from Apple Phone and SMS in Apple Messages have no successful on-device result. The iPhone 14 profile lacks Apple Intelligence support and a guest Bluetooth controller for Apple Watch.

@@ -214,8 +214,11 @@ final class RadioLink {
             long epoch = generation;
             if (a == null || current != owner()) return QmiNas.State.UNKNOWN;
             QmiNas.State sample = AndroidRadio.read(a.getApplicationContext());
-            return current == owner() && a == foreground && generation == epoch
+            QmiNas.State host = current == owner() && a == foreground && generation == epoch
                     ? sample : QmiNas.State.UNKNOWN;
+            // Voice attach is simulated even when Android data is unknown.
+            // Packet attach still requires the host snapshot above.
+            return QmiNas.line(host);
         }
 
         void request(String number) {
@@ -256,6 +259,7 @@ final class RadioLink {
                         boolean ready = state.smsReady();
                         byte[] response = state.receive(packet);
                         if (response != null && !send(response)) break;
+                        for (byte[] extra : state.takeIndications()) if (!send(extra)) break;
                         if (state.smsReady() != ready) changed();
                     } finally { Arrays.fill(packet, (byte)0); }
                 }

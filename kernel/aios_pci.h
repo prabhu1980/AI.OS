@@ -13,11 +13,16 @@ namespace aios_pci {
 struct Service {
   const char *name, *cls, *client, *path;
 };
+// AppleIPAppender exists so cellular CommCenter does not crash on a null data-path
+// service before it opens QMUX. Filter offload stays unsupported: there is no
+// packet accelerator and no Apple baseband firmware behind this node.
 constexpr Service services[] = {
   {"AppleBasebandPCIControl", "AppleBasebandPCIControl", "AppleBasebandPCIControlUserClient", nullptr},
   {"qmux1", "AppleBasebandPCIInterface", "AppleBasebandPCIUserClient", "/dev/qmux1"},
   {"qmux2", "AppleBasebandPCIInterface", "AppleBasebandPCIUserClient", "/dev/qmux2"},
+  {"AppleIPAppender", "AppleIPAppender", "AppleIPAppenderUserClient", nullptr},
 };
+constexpr int kCount = sizeof(services) / sizeof(services[0]);
 
 inline bool available(const char* root, const char* exe) {
   if (!aios_radio::carrier(exe)) return false;
@@ -69,7 +74,13 @@ class Interface {
     const auto max = capacity;
     capacity = 0;
     if (!aios_radio::carrier(exe)) return offline;
-    if (op > 3 || (!s.path && op > 1)) return unsupported;
+    // QMUX channels only implement open, close, write and read.
+    // The control node also answers later selectors with a simulated boot stage
+    // so CommCenter can leave "waiting for kOnline". That acknowledgement is not
+    // a power switch for Apple baseband firmware, and it does not enable RF.
+    // AppleIPAppender stays unsupported past open/close.
+    if (s.path ? op > 3 : (op > 1 && std::strcmp(s.cls, "AppleBasebandPCIControl") != 0))
+      return unsupported;
     std::lock_guard<std::mutex> hold(lock);
     if (op == 0) {
       if (opened) return busy;
@@ -84,6 +95,16 @@ class Interface {
     }
     if (!opened || owner != id) return not_ready;
     if (op == 1) { reset(); return 0; }
+    if (!s.path) {
+      // bootstage 3: the virtual modem is already online. Four little-endian bytes.
+      if (output && max >= 4) {
+        auto bytes = static_cast<uint8_t*>(output);
+        bytes[0] = 3;
+        bytes[1] = bytes[2] = bytes[3] = 0;
+        capacity = 4;
+      }
+      return 0;
+    }
     if (op == 2) {
       if (!input || size < 12 || size > 4096) return bad;
       auto data = static_cast<const uint8_t*>(input);

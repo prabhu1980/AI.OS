@@ -21,7 +21,7 @@ Use an ARM64 phone with LSE atomics. Aim for 8 GB of RAM and 50 GB of free stora
 | Apple Account | Continue stalled on 0.4.0. The 0.5 startup policy restores 14 account-related services on demand when present in the firmware. Verification, iCloud and App Store access remain unconfirmed. |
 | Siri | **Hold side** in the session menu sends a 1.2-second press to iOS. The profile permits four additional speech services. Siri activation and spoken replies are unverified. |
 | Apple Intelligence and Watch | The iPhone 14 profile falls outside [Apple’s supported devices](https://support.apple.com/en-in/121115). The guest also lacks the Bluetooth controller for Watch pairing. |
-| Apple Phone and Messages | The 0.4 guest never connected. The 0.5 virtual modem answers discovery and data service queries in isolated tests. Stock calls and SMS remain unavailable. |
+| Apple Phone and Messages | This source adds a simulated line: CommCenter can be loaded, and a dial returns a call id with originating, alerting and conversation indications. There is no audio and the call does not use the SIM. The 0.5.0-alpha APK does not include it. Carrier SMS in Messages remains unavailable. |
 
 [Full compatibility table](COMPATIBILITY.md) · [Device and emulator results](STATUS.md) · [How the integration works](INTEGRATION.md)
 
@@ -68,7 +68,7 @@ AIOS 0.2 included the older assistant. The 0.4 and 0.5 releases bundle only AIOS
 
 AIOS is an independent modification of [iDroid v0.8 by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Their **ikernel** implements the kernel interfaces expected by ARM64 iOS user-space programs. Android owns the kernel, permissions, SIM and radios. AIOS adds its own UIKit client, a local exchange with Android, device controls and a launcher. No second phone or remote streaming service is used.
 
-The 0.5 kernel adds two virtual PCI interfaces to the existing private QMUX transport. Only the guest’s CommCenter process can open them. The Android host can report connected cellular data and radio technology. This works independently of the Link window. Android data availability alone cannot register iOS for carrier calls or SMS. See [the test results](STATUS.md) and [the protocol implementation](INTEGRATION.md).
+The kernel adds virtual PCI interfaces to the existing private QMUX transport, including a data-path service so cellular CommCenter can open a channel, and a baseband marker so launchd loads that job. Only the guest’s CommCenter process can open the channels. The host answers device, SIM, registration and one simulated call. It can also report connected cellular data. None of this is a carrier call, and there is no call audio. Android data availability alone cannot register iOS for carrier SMS. See [what is simulated](EMULATION.md), [the test results](STATUS.md) and [the protocol implementation](INTEGRATION.md).
 
 The account service changes build on [raccoonclub’s upstream work](https://github.com/tiann/iDroid/pull/1627). AIOS also permits four phone and four speech services on demand. The guest still marks Apple’s Setup Assistant complete. The **Hold side** action uses the iOS hardware input path. It does not record speech or invoke an Android assistant.
 

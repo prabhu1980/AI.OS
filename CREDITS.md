@@ -10,6 +10,10 @@ The graphics stack incorporates work from [steelbrain and reims-vgpu contributor
 
 Copyright © 2026 the iDroid authors. Their [commit history](https://github.com/tiann/iDroid/commits/v0.8/) records individual authorship. The [pinned graphics sources](https://github.com/tiann/iDroid/blob/v0.8/gpu/sources.lock) also include [bylaws and libadrenotools contributors](https://github.com/bylaws/libadrenotools). The AEA component from [blacktop](https://github.com/tiann/iDroid/tree/v0.8/tools/fwprep/aea) retains its MIT licence.
 
+## Changes by the AIOS project, 14–16 December 2026
+
+The virtual line keeps a baseband marker so cellular CommCenter can load, adds `AppleIPAppender` beside the QMUX interfaces, and answers DMS, UIM, NAS and Voice with a simulated call. The null IMEI, the test network and the call state are labeled as simulated. No ADI provisioning or Secure Enclave attestation is invented. Apple Account sign-in still stops on those missing proofs.
+
 ## Changes by the AIOS project, 14–15 December 2026
 
 Version 0.5 builds the firmware preparation tool from iDroid v0.8 with the two launchd files from [raccoonclub’s Apple Account contribution, merged by tiann](https://github.com/tiann/iDroid/pull/1627). AIOS adds its own on-demand speech and telephony profile, side-button input through iDroid’s HID channel, Android cellular data checks and synchronous QMUX interfaces. Thanks to [the OneiOS team](https://github.com/akshaynexus/OneiOS/blob/5af86cb168bba558d92092a32f4f5e7e459336e1/runtime/ikernel/src/baseband.rs) for the public IOKit interface descriptions and [libqmi contributors](https://github.com/linux-mobile-broadband/libqmi/tree/1.36.0/data) for the control and network service formats. These changes cannot establish Apple device identity or guarantee sign-in.

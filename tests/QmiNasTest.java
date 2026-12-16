@@ -39,7 +39,7 @@ public final class QmiNasTest {
 
     private static void query() {
         expect(SUPPORTED, null, "01 1d00 80 03 fe 02 ffee 1e00 1100 02 0400 0000 0000"
-                + " 10 0700 0500 0000004010");
+                + " 10 0700 0500 0000004031");
         expect(SERVING, null, FAILED + "4a00");
         expect(SERVING, State.UNKNOWN, FAILED + "4a00");
         expect(SERVING, new State(null, Attach.ATTACHED, Attach.ATTACHED, Rat.LTE), FAILED + "4a00");
@@ -87,6 +87,17 @@ public final class QmiNasTest {
     }
 
     public static void main(String[] args) {
+        State simulated = QmiNas.line(State.UNKNOWN);
+        check(simulated.registration == Registration.IN_SERVICE);
+        check(simulated.voice == Attach.ATTACHED && simulated.packet == Attach.DETACHED);
+        check(simulated.rat == Rat.LTE);
+        State carried = QmiNas.line(new State(Registration.IN_SERVICE, Attach.UNKNOWN,
+                Attach.ATTACHED, Rat.NR5G));
+        check(carried.voice == Attach.ATTACHED && carried.packet == Attach.ATTACHED && carried.rat == Rat.NR5G);
+        expect("01 0c00 00 03 08 00 1100 2000 0000", null,
+                "01 1800 80 03 08 02 1100 2000 0c00 02 0400 0000 0000 01 0200 b508");
+        expect("01 0c00 00 03 08 00 1200 2500 0000", null,
+                "01 1f00 80 03 08 02 1200 2500 1300 02 0400 0000 0000 01 0900 01000100 0441494f53");
         query();
         rejects();
         System.out.println("QmiNasTest passed");
