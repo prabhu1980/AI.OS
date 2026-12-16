@@ -74,3 +74,34 @@ def build_guest(bin_dir, work):
         LSRequiresIPhoneOS=True, UILaunchScreen={}, UISupportedInterfaceOrientations=['UIInterfaceOrientationPortrait'])
     (app/'Info.plist').write_bytes(plistlib.dumps(info))
     print('Built AIOS Link for iOS arm64')
+
+
+def build_location(bin_dir, work):
+    """ARM64 guest daemon. fwprep starts it when usr/libexec/idroid-location exists."""
+    bin_dir, work = Path(bin_dir).resolve(), Path(work).resolve()
+    obj = work / 'Location.o'
+    out = work / 'idroid-location'
+    subprocess.run([bin_dir/'clang', '-target', 'arm64-apple-ios27.0', '-fobjc-arc',
+                    '-Os', '-Werror', '-c', 'guest/Location.m', '-o', obj], check=True)
+    libs = {
+        '/usr/lib/libSystem.B.dylib': ['dyld_stub_binder', '___stack_chk_guard', '___stack_chk_fail',
+            '_dlopen', '_sysctlbyname', '_sleep', '_access', '_open', '_close', '_strerror', '___error', '_memset'],
+        '/usr/lib/libobjc.A.dylib': ['__objc_empty_cache', '_OBJC_CLASS_$_NSObject', '_objc_alloc',
+            '_objc_autoreleasePoolPop', '_objc_autoreleasePoolPush', '_objc_msgSend', '_objc_release',
+            '_objc_retain', '_objc_retainAutoreleasedReturnValue', '_objc_storeStrong',
+            '_objc_unsafeClaimAutoreleasedReturnValue'],
+        '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation': ['___CFConstantStringClassReference'],
+        '/System/Library/Frameworks/Foundation.framework/Foundation': [
+            '_NSClassFromString', '_NSLog', '_OBJC_CLASS_$_NSDate', '_OBJC_CLASS_$_NSString'],
+    }
+    stubs = []
+    for i, (path, names) in enumerate(libs.items()):
+        stub = work / f'location{i}.tbd'
+        stub.write_text('--- !tapi-tbd-v3\narchs: [ arm64 ]\nplatform: ios\ninstall-name: '+path+
+                        '\nexports:\n  - archs: [ arm64 ]\n    symbols: [ '+', '.join(names)+' ]\n...\n', newline='\n')
+        stubs.append(stub)
+    subprocess.run([bin_dir/'ld.lld', '-flavor', 'darwin', '-arch', 'arm64',
+                    '-platform_version', 'ios', '27.0', '27.0', '-adhoc_codesign', '-o', out.name, obj, *stubs],
+                   cwd=work, check=True)
+    print('Built idroid-location for iOS arm64')
+    return out

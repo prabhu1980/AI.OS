@@ -50,7 +50,7 @@ Leave Apple Account fields blank. iCloud, App Store downloads, iMessage and Find
 | Camera | The upstream registry still omits the experimental camera nodes unless firmware preparation is asked for them. The camera capture bundle is in the APK. Advertising `FirmwareLoaded` without a verified guest session is not turned on here. |
 | Audio | The upstream audio driver is packaged. Routing a simulated voice call into it is not implemented. Media playback is a separate path. |
 | Bluetooth | `bluetoothd` is kept idle because the guest has no controller. Turning that check off without a controller makes the daemon spin. Link can still open Android pairing, pick a media output and read one LE battery value. |
-| Location | `locationd` is already restored on iPhone for motion. Core Location fixes and Apple's location servers are not emulated. |
+| Location | A fresh Android fix is published for `/usr/libexec/idroid-location`. That daemon asks Core Location to simulate it. `locationd` may reject the ad-hoc client, and Apple's location servers are not contacted. |
 | Push | `apsd` may start on demand. Apple will not issue a device token without the attestation above, so app push does not arrive. |
 | Wi-Fi | The guest reports the current connection. Stock Settings switches do not control Android radios. |
 | Apple Watch | Companion jobs stay disabled. There is no guest Bluetooth controller to pair one. |
@@ -58,7 +58,7 @@ Leave Apple Account fields blank. iCloud, App Store downloads, iMessage and Find
 
 ## Hardware abstraction layer
 
-[HAL.md](HAL.md) is the registry. Each subsystem samples coarse Android facts, or reports that it cannot. The guest receives `AIOS-hardware.txt` while AIOS Link is active. That file does not replace Core Motion, Core Location, or LocalAuthentication. Those frameworks still use iDroid's drivers, or they stop where this note says they stop.
+[HAL.md](HAL.md) is the registry. Each subsystem samples coarse Android facts, or reports that it cannot. The guest receives `AIOS-hardware.txt` while AIOS Link is active. That file does not replace Core Motion or LocalAuthentication. A fresh host location fix is delivered separately, through `net.aios.location`.
 
 ## Hard limits
 

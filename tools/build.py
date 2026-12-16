@@ -1,7 +1,7 @@
 """Compile AIOS from pinned sources and verified engine objects, using the Android SDK."""
 from pathlib import Path
 import hashlib, os, platform, shutil, subprocess, sys, tarfile, time, urllib.request, zipfile
-from guest import build_guest
+from guest import build_guest, build_location
 from overlay import overlay
 from verify import verify
 
@@ -69,7 +69,8 @@ def test():
     tests = sorted(Path('tests').glob('*Test.java'))
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
                'MessagePreviewText','QmiVoice','QmiSms','QmiNas','QmiDms','QmiUim','QmiSession','SideButtonState','JobReport',
-               'hal/HalModule','hal/HalReport','hal/HalConfig','hal/HostFacts','hal/HalModules','hal/HalRegistry']
+               'hal/HalModule','hal/HalReport','hal/HalConfig','hal/HostFacts','hal/HalModules','hal/HalRegistry',
+               'LocationFix']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
@@ -87,6 +88,7 @@ def package():
     run(bin_dir/'clang','--target=aarch64-linux-android29','-O2','-shared','-fPIC',
         '-Wl,-z,max-page-size=16384',app/'jni/display.c','-o',so,'-landroid','-lnativewindow','-llog','-ldl')
     build_guest(bin_dir,work)
+    location_daemon = build_location(bin_dir, work)
     # Ship the same single IPA we verify. Store it as-is inside the signed APK.
     client = work/'assets/link'
     ipa = ROOT/'build/AIOS-Link.ipa'
@@ -105,7 +107,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','8','--version-name','0.7.0-alpha',work/'res.zip')
+        '--version-code','9','--version-name','0.8.0-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))
@@ -114,6 +116,7 @@ def package():
     with zipfile.ZipFile(base,'a',zipfile.ZIP_DEFLATED) as out, zipfile.ZipFile(apk) as src:
         out.write(dex/'classes.dex','classes.dex')
         out.write(ipa,'assets/AIOS-Link.ipa',zipfile.ZIP_STORED)
+        out.write(location_daemon,'assets/daemons/idroid-location',zipfile.ZIP_STORED)
         for name in src.namelist():
             if name.startswith(('assets/share/','assets/gpu-watch/','assets/gpu-mac/','assets/audio-mac/','assets/daemons-mac/')): continue
             if name.startswith('assets/') or (not preview and name.startswith('lib/arm64-v8a/')):

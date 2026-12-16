@@ -149,6 +149,7 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
             GuestMailbox.connection(home, documents, Connections.summary(panel));
             String hardware = dev.aios.mobile.hal.AndroidHost.snapshot(panel.getApplicationContext());
             if (!hardware.isEmpty()) GuestMailbox.hardware(home, documents, hardware);
+            LocationPublisher.publish(panel.getApplicationContext(), home);
             lastContact = android.os.SystemClock.elapsedRealtime();
         } catch (IOException | RuntimeException unavailable) {
             return; // Dormant until the next Link activation.

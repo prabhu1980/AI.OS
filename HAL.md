@@ -9,10 +9,10 @@ While AIOS Link is active, the registry writes `AIOS-hardware.txt` into the gues
 | Module | Kind when the host has the hardware | What iOS actually gets |
 | --- | --- | --- |
 | radio | host bars, airplane mode, packet-data flag, radio technology | Airplane mode and signal bars are applied to the QMI line. A second dial waits. There is still no carrier audio and no SIM identity. |
-| sensors | host accelerometer, gyroscope, magnetometer, barometer, proximity, light, step counter | Core Motion samples still come from iDroid's sensor driver, not from this file. |
-| location | host, if a location fix is under two minutes old | Core Location is not given the fix. This kernel has no location sysctl. |
-| camera | host front and back feature flags | Capture still depends on iDroid's camera driver. No photo is claimed. |
-| audio | host microphone and speaker devices | Media can use the packaged driver. A phone call has no audio path. |
+| sensors | host accelerometer, gyroscope, magnetometer, barometer, proximity, light, step counter | Accelerometer, gyroscope, magnetometer, device motion and orientation already arrive as iDroid sensor samples. Barometer, proximity, light and step counter stay presence flags. This kernel has no sample format for them. |
+| location | host, if a location fix is under two minutes old | The fix is written beside the guest root and read back through `net.aios.location` by `/usr/libexec/idroid-location`, which asks Core Location to simulate it. `locationd` may refuse that client. Coordinates are not in this file. |
+| camera | host front and back feature flags | Front and back frames already use iDroid's camera capture when the camera switch is on and Android allows the camera. This file does not carry a frame. No photo is claimed. |
+| audio | host microphone and speaker devices | Media playback already uses the packaged speaker device and can follow a Bluetooth output. The device is output only. There is no microphone capture and no call audio. |
 | wifi | host radio on or off | Scan results are not copied. Stock iOS switches do not control the radio. |
 | bluetooth | host adapter on or off | The guest has no Bluetooth controller. `bluetoothd` stays idle. |
 | nfc | host adapter present, or unavailable | Core NFC is not given a tag session. |

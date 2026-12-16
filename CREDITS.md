@@ -14,7 +14,9 @@ Copyright © 2026 the iDroid authors. Their [commit history](https://github.com/
 
 The virtual line keeps a baseband marker so cellular CommCenter can load, adds `AppleIPAppender` beside the QMUX interfaces, and answers DMS, UIM, NAS and Voice with a simulated call. The null IMEI, the test network and the call state are labeled as simulated. No ADI provisioning or Secure Enclave attestation is invented. Apple Account sign-in still stops on those missing proofs.
 
-The hardware layer reads coarse Android facts for radio, sensors, location presence, camera, audio devices, Wi-Fi, Bluetooth, NFC, vibration, biometrics, battery, and display. It does not invent an APNs token, a StoreKit receipt, Game Center sign-in, iCloud sync, a Core Location fix, or a Secure Enclave match. Made by Purpledrops from heaven.
+The hardware layer reads coarse Android facts for radio, sensors, location presence, camera, audio devices, Wi-Fi, Bluetooth, NFC, vibration, biometrics, battery, and display. It does not invent an APNs token, a StoreKit receipt, Game Center sign-in, iCloud sync, or a Secure Enclave match. Made by Purpledrops from heaven.
+
+A fresh Android location fix is written beside the guest root for `/usr/libexec/idroid-location`. The daemon is adapted from iDroid's location client and asks Core Location to simulate the fix. The ad-hoc signature does not include `com.apple.locationd.simulation`, so `locationd` may refuse it. No coordinates are logged.
 
 ## Changes by the AIOS project, 14–15 December 2026
 

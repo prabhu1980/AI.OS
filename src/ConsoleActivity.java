@@ -551,7 +551,7 @@ public final class ConsoleActivity extends Activity {
     }
     private void about() {
         credit();
-        section("AIOS 0.7.0-alpha");
+        section("AIOS 0.8.0-alpha");
         add(label("Experimental iPhone 14 profile for ARM64 Android. Use a spare phone and test data. Firmware is separate. Use only software you are authorized to run.",16,dim,false),10);
         section("Built on iDroid");
         add(label("Credit for the native runtime, drivers, setup and original clipboard transport goes to tiann and the iDroid contributors. AIOS is an independent GPL fork.",16,ink,false),10);
