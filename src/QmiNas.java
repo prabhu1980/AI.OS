@@ -47,15 +47,21 @@ final class QmiNas {
         final Registration registration;
         final Attach voice, packet;
         final Rat rat;
+        final int rssi;
 
         // Voice is CS attach only. VoLTE/IMS and an active call do not establish CS attach.
         // A simulated voice attach does not mean a carrier circuit exists.
         State(Registration registration, Attach voice, Attach packet, Rat rat) {
+            this(registration, voice, packet, rat, -75);
+        }
+
+        State(Registration registration, Attach voice, Attach packet, Rat rat, int rssi) {
             this.registration = registration == null ? Registration.UNKNOWN : registration;
             boolean serving = this.registration == Registration.IN_SERVICE;
             this.voice = serving && voice != null ? voice : Attach.UNKNOWN;
             this.packet = serving && packet != null ? packet : Attach.UNKNOWN;
             this.rat = serving && rat != null ? rat : Rat.UNKNOWN;
+            this.rssi = rssi < -120 || rssi > -40 ? -75 : rssi;
         }
     }
 
@@ -68,7 +74,11 @@ final class QmiNas {
                 || request[6] != 0 || in.getShort(7) == 0
                 || (in.getShort(11) & 0xffff) != request.length - HEADER) return null;
         int command = in.getShort(9) & 0xffff;
-        if (command == GET_SIGNAL) return signal(request);
+        if (command == GET_SIGNAL) {
+            if (state != null && state.registration == Registration.RADIO_OFF)
+                return reply(request, NO_RADIO, 0).array();
+            return signal(request, state == null ? -75 : state.rssi);
+        }
         if (command == GET_HOME) {
             if (request.length != HEADER) return reply(request, MALFORMED, 0).array();
             // ITU MCC 001 is a test network. The name is ours, not a carrier.
@@ -110,19 +120,30 @@ final class QmiNas {
      * is not a reading from the Android radio.
      */
     static State line(State host) {
+        return line(host, false, -1);
+    }
+
+    /** Airplane mode drops the virtual line. Signal bars, when known, replace the fixed fallback. */
+    static State line(State host, boolean airplane, int bars) {
+        int rssi = dev.aios.mobile.hal.HalRegistry.rssiDbm(bars);
+        if (airplane) return new State(Registration.RADIO_OFF, Attach.UNKNOWN, Attach.UNKNOWN, Rat.UNKNOWN, rssi);
         if (host != null && host.registration == Registration.IN_SERVICE
                 && host.packet == Attach.ATTACHED && host.rat != Rat.UNKNOWN)
-            return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.ATTACHED, host.rat);
-        return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.DETACHED, Rat.LTE);
+            return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.ATTACHED, host.rat, rssi);
+        return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.DETACHED, Rat.LTE, rssi);
     }
 
     private static byte[] signal(byte[] request) {
+        return signal(request, -75);
+    }
+
+    private static byte[] signal(byte[] request, int rssi) {
         boolean bare = request.length == HEADER;
         boolean masked = request.length == HEADER + 5 && request[HEADER] == 0x10
                 && (request[HEADER + 1] & 0xff) == 2 && request[HEADER + 2] == 0;
         if (!bare && !masked) return reply(request, MALFORMED, 0).array();
         // Fixed simulated RSSI. Not a survey, not the Android signal bar.
-        return reply(request, 0, 5).put((byte) 1).putShort((short) 2).put((byte) -75).put((byte) 8).array();
+        return reply(request, 0, 5).put((byte) 1).putShort((short) 2).put((byte) rssi).put((byte) 8).array();
     }
 
     private static ByteBuffer reply(byte[] request, int error, int extra) {

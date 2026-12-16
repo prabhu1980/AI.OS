@@ -15,6 +15,8 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.telephony.SignalStrength;
+import android.telephony.TelephonyManager;
 
 /**
  * Reads coarse Android hardware facts. Failures become "unknown" or false.
@@ -32,7 +34,7 @@ public final class AndroidHost {
         if (context == null) return facts.build();
         Context app = context.getApplicationContext();
         facts.airplane(airplane(app));
-        facts.signalBars(-1);
+        facts.signalBars(signalBars(app));
         facts.packetData(false);
         facts.rat("unknown");
         sensors(app, facts);
@@ -56,6 +58,27 @@ public final class AndroidHost {
             return Settings.Global.getInt(context.getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
         } catch (RuntimeException unavailable) {
             return false;
+        }
+    }
+
+    /** 0–4 from the host radio, or −1 when the reading is missing or not permitted. */
+    private static int signalBars(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT < 28) return -1;
+            boolean phone = context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean basic = Build.VERSION.SDK_INT >= 33
+                    && context.checkSelfPermission("android.permission.READ_BASIC_PHONE_STATE")
+                    == PackageManager.PERMISSION_GRANTED;
+            if (!phone && !basic) return -1;
+            TelephonyManager telephony = context.getSystemService(TelephonyManager.class);
+            if (telephony == null) return -1;
+            SignalStrength strength = telephony.getSignalStrength();
+            if (strength == null) return -1;
+            int level = strength.getLevel();
+            return level >= 0 && level <= 4 ? level : -1;
+        } catch (RuntimeException unavailable) {
+            return -1;
         }
     }
 

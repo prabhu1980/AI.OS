@@ -91,6 +91,8 @@ public final class QmiNasTest {
         check(simulated.registration == Registration.IN_SERVICE);
         check(simulated.voice == Attach.ATTACHED && simulated.packet == Attach.DETACHED);
         check(simulated.rat == Rat.LTE);
+        check(QmiNas.line(State.UNKNOWN, true, 4).registration == Registration.RADIO_OFF);
+        check(QmiNas.line(State.UNKNOWN, false, 4).rssi == -73);
         State carried = QmiNas.line(new State(Registration.IN_SERVICE, Attach.UNKNOWN,
                 Attach.ATTACHED, Rat.NR5G));
         check(carried.voice == Attach.ATTACHED && carried.packet == Attach.ATTACHED && carried.rat == Rat.NR5G);

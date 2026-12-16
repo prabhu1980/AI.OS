@@ -49,6 +49,7 @@ final class QmiSession {
     private int nextClient = 1;
     private int voice, wms, nas, dms, uim, routes;
     private int callId, callTx, callState, callHash;
+    private int waitId, waitTx, waitHash;
     private final List<byte[]> indications = new ArrayList<>();
     private long subscriptionRevision;
     private Supplier<QmiNas.State> network;
@@ -131,7 +132,11 @@ final class QmiSession {
         }
         // Telephony Binder calls must not block foreground or disconnect checks.
         QmiNas.State state = QmiNas.State.UNKNOWN;
-        if (command == QmiNas.GET_SERVING_SYSTEM && data.length == SERVICE_HEADER && probe != null) {
+        boolean serving = command == QmiNas.GET_SERVING_SYSTEM && data.length == SERVICE_HEADER;
+        boolean signal = command == QmiNas.GET_SIGNAL && (data.length == SERVICE_HEADER
+                || (data.length == SERVICE_HEADER + 5 && data[SERVICE_HEADER] == 0x10
+                && (data[SERVICE_HEADER + 1] & 255) == 2 && data[SERVICE_HEADER + 2] == 0));
+        if ((serving || signal) && probe != null) {
             try { state = probe.get(); }
             catch (RuntimeException unavailable) { /* A SIM or access may have changed. */ }
         }
@@ -313,43 +318,86 @@ final class QmiSession {
         if (command == DIAL) return dial(data, transaction);
         if (command == QmiVoice.GET_ALL) {
             if (data.length != head) return result(data, MALFORMED);
-            return response(data, 0, 0x10, QmiVoice.describe(callId, callState));
+            return response(data, 0, 0x10, QmiVoice.describe(callId, callState, waitId, QmiVoice.WAITING));
         }
         if (command == QmiVoice.END || command == QmiVoice.ANSWER) return callControl(data, command);
         return result(data, INVALID_COMMAND);
+    }
+
+    /** An id that is not already the active or waiting call. Zero when none remain. */
+    private int freshCallId() {
+        for (int id = 1; id < 255; id++) {
+            if (id != callId && id != waitId) return id;
+        }
+        return 0;
     }
 
     private byte[] dial(byte[] data, int transaction) {
         byte[] failure = QmiVoice.reject(data, CALL_FAILED);
         if (failure == null) return null;
         if (voiceSeen.get(transaction)) {
-            boolean same = callId != 0 && transaction == callTx && Arrays.hashCode(data) == callHash;
-            return same ? QmiVoice.started(data, callId) : failure;
+            int hash = Arrays.hashCode(data);
+            if (callId != 0 && transaction == callTx && hash == callHash)
+                return QmiVoice.started(data, callId);
+            if (waitId != 0 && transaction == waitTx && hash == waitHash)
+                return QmiVoice.started(data, waitId);
+            return failure;
         }
         voiceSeen.set(transaction);
-        if (QmiVoice.number(data) == null || callId != 0) return failure;
-        callId = 1;
-        callTx = transaction;
-        callHash = Arrays.hashCode(data);
-        callState = QmiVoice.CONVERSATION;
-        queue(QmiVoice.indication(voice, callId, QmiVoice.ORIGINATING));
-        queue(QmiVoice.indication(voice, callId, QmiVoice.ALERTING));
-        queue(QmiVoice.indication(voice, callId, QmiVoice.CONVERSATION));
-        return QmiVoice.started(data, callId);
+        // One active call and one waiting call. A third dial fails. No audio either way.
+        if (QmiVoice.number(data) == null || (callId != 0 && waitId != 0)) return failure;
+        int hash = Arrays.hashCode(data);
+        if (callId == 0) {
+            callId = freshCallId();
+            if (callId == 0) return failure;
+            callTx = transaction;
+            callHash = hash;
+            callState = QmiVoice.CONVERSATION;
+            queue(QmiVoice.indication(voice, callId, QmiVoice.ORIGINATING));
+            queue(QmiVoice.indication(voice, callId, QmiVoice.ALERTING));
+            queue(QmiVoice.indication(voice, callId, QmiVoice.CONVERSATION));
+            return QmiVoice.started(data, callId);
+        }
+        waitId = freshCallId();
+        if (waitId == 0) return failure;
+        waitTx = transaction;
+        waitHash = hash;
+        queue(QmiVoice.indication(voice, callId, callState, waitId, QmiVoice.WAITING));
+        return QmiVoice.started(data, waitId);
     }
 
     private byte[] callControl(byte[] data, int command) {
         int id = QmiVoice.callId(data, command);
         if (id < 0) return result(data, MALFORMED);
-        if (id != callId) return result(data, CALL_FAILED);
+        if (id != callId && id != waitId) return result(data, CALL_FAILED);
         if (command == QmiVoice.ANSWER && callState != QmiVoice.INCOMING)
             return result(data, CALL_FAILED);
         if (command == QmiVoice.END) {
+            if (id == waitId) {
+                int ended = waitId;
+                waitId = 0;
+                waitTx = 0;
+                waitHash = 0;
+                queue(QmiVoice.indication(voice, ended, QmiVoice.FINISHED));
+                return response(data, 0, 0x10, new byte[] {(byte) ended});
+            }
             int ended = callId;
-            callId = 0;
-            callState = 0;
-            callTx = 0;
             queue(QmiVoice.indication(voice, ended, QmiVoice.FINISHED));
+            if (waitId != 0) {
+                callId = waitId;
+                callTx = waitTx;
+                callHash = waitHash;
+                callState = QmiVoice.CONVERSATION;
+                waitId = 0;
+                waitTx = 0;
+                waitHash = 0;
+                queue(QmiVoice.indication(voice, callId, callState));
+            } else {
+                callId = 0;
+                callState = 0;
+                callTx = 0;
+                callHash = 0;
+            }
             return response(data, 0, 0x10, new byte[] {(byte) ended});
         }
         return response(data, 0, 0x10, new byte[] {(byte) id});
@@ -371,6 +419,9 @@ final class QmiSession {
             callState = 0;
             callTx = 0;
             callHash = 0;
+            waitId = 0;
+            waitTx = 0;
+            waitHash = 0;
             indications.clear();
         }
     }

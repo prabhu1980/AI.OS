@@ -8,7 +8,7 @@ While AIOS Link is active, the registry writes `AIOS-hardware.txt` into the gues
 
 | Module | Kind when the host has the hardware | What iOS actually gets |
 | --- | --- | --- |
-| radio | host bars, airplane mode, packet-data flag, radio technology | Guest voice is still the virtual line. No carrier audio and no SIM identity. Signal bars map to a fixed dBm bucket. |
+| radio | host bars, airplane mode, packet-data flag, radio technology | Airplane mode and signal bars are applied to the QMI line. A second dial waits. There is still no carrier audio and no SIM identity. |
 | sensors | host accelerometer, gyroscope, magnetometer, barometer, proximity, light, step counter | Core Motion samples still come from iDroid's sensor driver, not from this file. |
 | location | host, if a location fix is under two minutes old | Core Location is not given the fix. This kernel has no location sysctl. |
 | camera | host front and back feature flags | Capture still depends on iDroid's camera driver. No photo is claimed. |

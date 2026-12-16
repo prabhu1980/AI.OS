@@ -213,12 +213,13 @@ final class RadioLink {
             MainActivity a = foreground;
             long epoch = generation;
             if (a == null || current != owner()) return QmiNas.State.UNKNOWN;
+            dev.aios.mobile.hal.HostFacts facts = dev.aios.mobile.hal.AndroidHost.read(a.getApplicationContext());
             QmiNas.State sample = AndroidRadio.read(a.getApplicationContext());
             QmiNas.State host = current == owner() && a == foreground && generation == epoch
                     ? sample : QmiNas.State.UNKNOWN;
-            // Voice attach is simulated even when Android data is unknown.
-            // Packet attach still requires the host snapshot above.
-            return QmiNas.line(host);
+            // Airplane mode and signal bars come from the phone. Voice registration
+            // is still the virtual line, and a call still has no audio path.
+            return QmiNas.line(host, facts.airplane, facts.signalBars);
         }
 
         void request(String number) {
