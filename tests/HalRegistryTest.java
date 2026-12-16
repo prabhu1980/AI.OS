@@ -32,7 +32,7 @@ public final class HalRegistryTest {
         check(reports.get(0).line().contains("rssi=-83"));
         String snapshot = HalRegistry.snapshot(phone(), HalConfig.all());
         check(snapshot.startsWith("hal 1\n"));
-        check(snapshot.contains("\nlocation host fix=1 guest=unavailable\n"));
+        check(snapshot.contains("\nlocation host fix=1 guest=sysctl\n"));
         check(snapshot.contains("\nenclave unavailable attestation=unavailable\n"));
         check(snapshot.contains("\npush unavailable token=unavailable\n"));
         check(snapshot.contains("\nbiometrics host hardware=1 match=unavailable\n"));

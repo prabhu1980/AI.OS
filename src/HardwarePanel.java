@@ -38,6 +38,7 @@ import java.util.Locale;
 /** Android hardware checks. No stream is opened and no sample is saved by this screen. */
 final class HardwarePanel {
     private static final int REQUEST = 0x414a;
+    private static final int LOCATION = 0x414c;
     private static final int BLUE = 0xff2856d6;
     private static final String[] NAMES = {"Accelerometer", "Gyroscope", "Compass field", "Rotation"};
     private static final String[] UNITS = {"m/s²", "rad/s", "µT"};
@@ -48,8 +49,8 @@ final class HardwarePanel {
     private final boolean dark;
     private final LinearLayout panel;
     private final Switch camera;
-    private final TextView access, lenses, reading, power, haptic;
-    private final Button allow, settings, test;
+    private final TextView access, lenses, place, reading, power, haptic;
+    private final Button allow, settings, locate, test;
     private final SensorManager manager;
     private final RotationSource rotationSource;
     private final Sensor[] sensors = new Sensor[NAMES.length];
@@ -62,6 +63,7 @@ final class HardwarePanel {
     private final ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> {
         if (focused) {
             updateAccess();
+            updateLocation();
             updateBattery();
         }
     };
@@ -143,7 +145,14 @@ final class HardwarePanel {
                 stop();
             }
         });
+        LinearLayout where = section();
+        glyph(line(where, "Location", true, 0), 4, false);
+        place = line(where, "", false, 4);
+        place.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        locate = button(where, "Allow location", 4, false, v -> requestLocation());
+
         updateAccess();
+        updateLocation();
         updateBattery();
     }
 
@@ -214,9 +223,36 @@ final class HardwarePanel {
     }
 
     void permission(int request, int[] results) {
+        if (request == LOCATION) {
+            updateLocation();
+            return;
+        }
         if (request != REQUEST) return;
         denied = results == null || results.length == 0 || results[0] != PackageManager.PERMISSION_GRANTED;
         refresh();
+    }
+
+    private boolean locationGranted() {
+        return activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void updateLocation() {
+        boolean granted = locationGranted();
+        place.setText(granted
+                ? "Permission granted. A fresh fix can reach Core Location while AIOS is open. Coordinates stay on the phone."
+                : "Permission needed before a host fix can reach Core Location.");
+        locate.setVisibility(granted ? View.GONE : View.VISIBLE);
+    }
+
+    private void requestLocation() {
+        if (locationGranted()) { updateLocation(); return; }
+        try {
+            activity.requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);
+        } catch (RuntimeException unavailable) {
+            place.setText("Location permission could not be requested.");
+        }
     }
 
     private void openSettings() {

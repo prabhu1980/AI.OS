@@ -138,3 +138,25 @@ void add_radio() {
             raise ValueError("Unexpected iDroid IOKit hook at " + key)
         text = text.replace(key, before + key)
     path.write_text(text, encoding="utf8", newline="\n")
+    location_sysctl(kernel_dir / "bsd_sysctl.cpp")
+
+
+def location_sysctl(path: Path):
+    text = path.read_text(encoding="utf8")
+    include = '#include "vm.h"\n'
+    if text.count(include) != 1:
+        raise ValueError("Unexpected sysctl includes")
+    text = text.replace(include, include + '#include "path.h"\n#include "aios_location.h"\n', 1)
+    key = '{"kern.hv_vmm_present", {0}, [] { return i32(identity::ios() && strcmp(g_exe_path, "/usr/sbin/bluetoothd") == 0); }},'
+    added = '''
+    // Fresh host GPS, readable by /usr/libexec/idroid-location. See kernel/aios_location.h.
+    {"net.aios.location", {0}, [] {
+      static aios_location::Published published;
+      published = {};
+      if (identity::ios() && aios_location::reader(g_exe_path))
+        published = aios_location::read_file(idroid::path::root());
+      return Value{T::kOpaque, nullptr, 0, &published, sizeof published};
+    }},'''
+    if text.count(key) != 1:
+        raise ValueError("Unexpected location sysctl hook")
+    path.write_text(text.replace(key, key + added, 1), encoding="utf8", newline="\n")

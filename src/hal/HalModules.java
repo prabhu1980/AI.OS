@@ -44,9 +44,9 @@ final class HalModules {
     static final HalModule LOCATION = new HalModule() {
         public String id() { return "location"; }
         public HalReport sample(HostFacts facts) {
-            // A fresh host fix is not delivered to Core Location on this kernel.
+            // The fix itself is published beside the guest root, not in this status line.
             return new HalReport(id(), facts.locationFresh ? "host" : "unavailable",
-                    "fix=" + bit(facts.locationFresh) + " guest=unavailable");
+                    "fix=" + bit(facts.locationFresh) + " guest=sysctl");
         }
     };
 
