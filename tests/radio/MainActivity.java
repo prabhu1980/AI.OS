@@ -198,21 +198,28 @@ public final class MainActivity extends Activity {
             FileDescriptor wms = second.getFileDescriptor();
             check(!RadioLink.smsReady(), "unsubscribed at startup");
             exchange(voice, "01 0b00 00 00 00 00 80 2100 0000",
-                    "01 2a00 80 00 00 01 80 2100 1f00 02 0400 0000 0000"
-                    + " 01 1500 04 00 0000 0100 03 0000 0100 05 0000 0100 09 0000 0100", "discovery");
+                    "01 3400 80 00 00 01 80 2100 2900 02 0400 0000 0000"
+                    + " 01 1f00 06 00 0000 0100 02 0000 0100 03 0000 0100"
+                    + " 05 0000 0100 09 0000 0100 0b 0000 0100", "discovery");
             exchange(voice, DIAL, FAILED, "unallocated dial");
             exchange(voice, "01 0f00 00 00 00 00 01 2200 0400 01 0100 09",
                     "01 1700 80 00 00 01 01 2200 0c00 02 0400 0000 0000 01 0200 09 01", "allocate voice");
             ui(() -> check(reviews == 0, "unallocated review"));
-            exchange(voice, DIAL, FAILED, "dial");
-            await(() -> reviews == 1, "missing review");
-            exchange(voice, DIAL, FAILED, "replayed dial");
-            check(!invalidReview, "incorrect recipient or review context");
-            report("PASS native channels, caller checks, voice review and failure response");
+            exchange(voice, DIAL,
+                    "01 1700 80 09 01 02 3412 2000 0b00 02 0400 0000 0000 10 0100 01", "dial");
+            expect(voice, "01 1700 80 09 01 04 0000 2e00 0b00 01 0800 01 01 01 00 01 02 00 00", "originating");
+            expect(voice, "01 1700 80 09 01 04 0000 2e00 0b00 01 0800 01 01 05 00 01 02 00 00", "alerting");
+            expect(voice, "01 1700 80 09 01 04 0000 2e00 0b00 01 0800 01 01 03 00 01 02 00 00", "conversation");
+            exchange(voice, DIAL,
+                    "01 1700 80 09 01 02 3412 2000 0b00 02 0400 0000 0000 10 0100 01", "replayed dial");
+            check(!readable(voice, 200), "replayed indication");
+            ui(() -> check(reviews == 0 && !invalidReview, "simulated dial opened Android"));
+            report("PASS native channels, caller checks and simulated call state");
             exchange(voice, "01 0f00 00 00 00 00 07 2200 0400 01 0100 03",
                     "01 1700 80 00 00 01 07 2200 0c00 02 0400 0000 0000 01 0200 03 02", "allocate NAS");
             exchange(voice, "01 0c00 00 03 02 00 1100 2400 0000",
-                    "01 1300 80 03 02 02 1100 2400 0700 02 0400 0100 4a00", "missing permission");
+                    "01 1c00 80 03 02 02 1100 2400 1000 02 0400 0000 0000 01 0600 010102020108",
+                    "simulated voice line");
 
             exchange(wms, "01 0f00 00 00 00 00 02 2200 0400 01 0100 05",
                     "01 1700 80 00 00 01 02 2200 0c00 02 0400 0000 0000 01 0200 05 01", "allocate WMS");
@@ -239,7 +246,7 @@ public final class MainActivity extends Activity {
             await(() -> RadioLink.smsReady() && carrierReady, "subscription lost on pause");
             text();
             expect(wms, SMS, "resumed SMS");
-            check(reviews == 1 && !invalidReview, "replayed or paused review");
+            check(reviews == 0 && !invalidReview, "simulated dial opened Android");
             report("PASS WMS subscription, exact SMS PDU, paused and resumed sessions");
         }
         await(() -> !RadioLink.smsReady() && !carrierReady, "subscription survived disconnect");

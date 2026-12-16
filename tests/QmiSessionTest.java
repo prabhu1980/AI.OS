@@ -52,12 +52,13 @@ public final class QmiSessionTest {
 
     private static void discovery() {
         QmiSession session = new QmiSession(n -> { throw new AssertionError(); });
-        byte[] versions = hex("01 2a00 80 00 00 01 80 2100 1f00 02 0400 0000 0000"
-                + " 01 1500 04 00 0000 0100 03 0000 0100 05 0000 0100 09 0000 0100");
+        byte[] versions = hex("01 3400 80 00 00 01 80 2100 2900 02 0400 0000 0000"
+                + " 01 1f00 06 00 0000 0100 02 0000 0100 03 0000 0100"
+                + " 05 0000 0100 09 0000 0100 0b 0000 0100");
         byte[] wmsList = hex("01 1f00 80 05 01 02 12ab 1e00 1300 02 0400 0000 0000"
                 + " 10 0900 0700 02 00 00 40 00 00 04");
-        byte[] voiceList = hex("01 1c00 80 09 02 02 34cd 1e00 1000 02 0400 0000 0000"
-                + " 10 0600 0400 00 00 00 40");
+        byte[] voiceList = hex("01 1e00 80 09 02 02 34cd 1e00 1200 02 0400 0000 0000"
+                + " 10 0800 0600 08 00 00 40 07 80");
         check(Arrays.equals(versions, session.receive(VERSION)));
         status(session.receive(with(VERSION, 8, 0x1e)), 71); // CTL has no such method
         status(session.receive(WMS_LIST), 7);
@@ -97,8 +98,9 @@ public final class QmiSessionTest {
         status(session.receive(VOICE), 0);
         status(session.receive(SUBSCRIBE), 0);
         status(session.receive(ROUTES), 0);
-        status(session.receive(dial), 14);
-        check(session.smsReady() && requests.size() == 1);
+        status(session.receive(dial), 0);
+        check(session.takeIndications().length == 3);
+        check(session.smsReady() && requests.isEmpty());
         status(session.receive(with(WMS, 8, 0x27)), 1);
         check(session.receive(with(SYNC, 7, 0)) == null);
         check(session.receive(with(SYNC, 6, 2)) == null); // Reject an indication.
@@ -116,14 +118,15 @@ public final class QmiSessionTest {
         status(session.receive(WMS_LIST), 7);
         status(session.receive(VOICE_LIST), 7);
         status(session.receive(dial), 14);
-        check(requests.size() == 1 && !session.smsReady());
+        check(requests.isEmpty() && !session.smsReady());
         status(session.receive(with(ROUTES, 5, 3)), 0);
         check(!session.smsReady());
         status(session.receive(with(SUBSCRIBE, 5, 3)), 0);
         check(session.smsReady() && session.incoming(HELLO)[5] == 3);
-        status(session.receive(with(DIAL, 5, 4)), 14);
-        status(session.receive(with(DIAL, 5, 4)), 14);
-        check(requests.size() == 2);
+        status(session.receive(with(DIAL, 5, 4)), 0);
+        check(session.takeIndications().length == 3);
+        status(session.receive(with(DIAL, 5, 4)), 0);
+        check(session.takeIndications().length == 0 && requests.isEmpty());
         session.close();
         check(session.smsClient() == 0 && session.voiceClient() == 0);
         check(session.receive(SYNC) == null && session.receive(VERSION) == null);
@@ -133,35 +136,44 @@ public final class QmiSessionTest {
         List<String> requests = new ArrayList<>();
         QmiSession session = new QmiSession(requests::add);
         check(Arrays.equals(FAILED, session.receive(DIAL)));
-        check(requests.isEmpty());
+        check(requests.isEmpty() && session.takeIndications().length == 0);
         check(Arrays.equals(session.receive(VOICE), hex("01 1700 80 00 00 01 01 2200 0c00 02 0400 0000 0000 01 0200 09 01")));
         status(session.receive(WMS), 0);
         status(session.receive(with(DIAL, 5, 2)), 14); // allocated for messaging only
-        check(requests.isEmpty());
-        check(Arrays.equals(session.receive(DIAL), FAILED));
-        check(requests.size() == 1 && "+12025550142".equals(requests.get(0)));
-        check(Arrays.equals(session.receive(DIAL), FAILED));
+        byte[] started = session.receive(DIAL);
+        check(started[23] == 1 && (started[16] & 255) == 0);
+        byte[][] states = session.takeIndications();
+        check(states.length == 3 && states[0][18] == 1 && states[1][18] == 5 && states[2][18] == 3);
+        check(Arrays.equals(session.receive(DIAL), started));
+        check(session.takeIndications().length == 0 && requests.isEmpty());
         status(session.receive(with(DIAL, 27, '3')), 14); // same transaction, different recipient
         status(session.receive(with(with(DIAL, 7, 5), 17, '*')), 14);
         status(session.receive(with(DIAL, 7, 5)), 14); // invalid request consumed its transaction
-        check(requests.size() == 1);
-        status(session.receive(with(DIAL, 8, 0x93)), 14);
-        check(requests.size() == 2);
+        status(session.receive(with(DIAL, 8, 0x93)), 14); // second call while one is up
+        check(requests.isEmpty() && session.takeIndications().length == 0);
+        byte[] end = hex("01 1000 00 09 01 00 0100 2100 0400 01 0100 01");
+        status(session.receive(end), 0);
+        byte[][] ended = session.takeIndications();
+        check(ended.length == 1 && ended[0][18] == 9);
+        byte[] info = hex("01 0c00 00 09 01 00 0200 2f00 0000");
+        byte[] empty = session.receive(info);
+        check(empty[empty.length - 1] == 0);
         status(session.receive(with(RELEASE, 15, 9)), 0);
         status(session.receive(DIAL), 14);
-        check(requests.size() == 2);
         check(session.receive(with(VOICE, 7, 4))[23] == 3);
         status(session.receive(DIAL), 14); // released CID stays dead
-        status(session.receive(with(DIAL, 5, 3)), 14); // same transaction on fresh CID
-        check(requests.size() == 3);
+        byte[] again = session.receive(with(DIAL, 5, 3));
+        check(again[23] == 1 && session.takeIndications().length == 3);
+        check(requests.isEmpty());
         session.close();
-        check(session.receive(with(DIAL, 5, 3)) == null && requests.size() == 3);
+        check(session.receive(with(DIAL, 5, 3)) == null && requests.isEmpty());
 
         QmiSession failed = new QmiSession(n -> { requests.add(n); throw new IllegalStateException(); });
         failed.receive(VOICE);
-        check(Arrays.equals(failed.receive(DIAL), FAILED));
-        check(Arrays.equals(failed.receive(DIAL), FAILED));
-        check(requests.size() == 4);
+        byte[] first = failed.receive(DIAL);
+        check(first[23] == 1 && failed.takeIndications().length == 3);
+        check(Arrays.equals(first, failed.receive(DIAL)));
+        check(failed.takeIndications().length == 0 && requests.isEmpty());
         failed.close();
     }
 

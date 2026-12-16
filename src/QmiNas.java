@@ -5,8 +5,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * Read-only NAS queries for a single host snapshot. No subscriber identity,
- * network selection, registration changes or persistent carrier state.
+ * Read-only NAS queries. Voice registration on {@link #line} is a simulated
+ * test network (MCC 001). It is not the Android carrier, not VoLTE and not a
+ * measurement of signal. Packet attachment still follows the host snapshot.
  *
  * Wire definitions and bit numbering from the libqmi contributors, 1.36.0
  * https://github.com/linux-mobile-broadband/libqmi/blob/1.36.0/data/qmi-service-nas.json#L488-L501
@@ -17,7 +18,8 @@ import java.nio.ByteOrder;
  * https://github.com/linux-mobile-broadband/libqmi/blob/1.36.0/src/qmicli/qmicli-helpers.c#L697-L717
  */
 final class QmiNas {
-    static final int SERVICE = 3, GET_SUPPORTED = 0x001e, GET_SERVING_SYSTEM = 0x0024;
+    static final int SERVICE = 3, GET_SUPPORTED = 0x001e, GET_SIGNAL = 0x0020;
+    static final int GET_SERVING_SYSTEM = 0x0024, GET_HOME = 0x0025;
     private static final int HEADER = 13, RESULT = 7;
     private static final int MALFORMED = 1, NETWORK_NOT_READY = 53, INVALID_COMMAND = 71;
     private static final int INFORMATION_UNAVAILABLE = 74, NO_RADIO = 93;
@@ -47,6 +49,7 @@ final class QmiNas {
         final Rat rat;
 
         // Voice is CS attach only. VoLTE/IMS and an active call do not establish CS attach.
+        // A simulated voice attach does not mean a carrier circuit exists.
         State(Registration registration, Attach voice, Attach packet, Rat rat) {
             this.registration = registration == null ? Registration.UNKNOWN : registration;
             boolean serving = this.registration == Registration.IN_SERVICE;
@@ -65,13 +68,22 @@ final class QmiNas {
                 || request[6] != 0 || in.getShort(7) == 0
                 || (in.getShort(11) & 0xffff) != request.length - HEADER) return null;
         int command = in.getShort(9) & 0xffff;
+        if (command == GET_SIGNAL) return signal(request);
+        if (command == GET_HOME) {
+            if (request.length != HEADER) return reply(request, MALFORMED, 0).array();
+            // ITU MCC 001 is a test network. The name is ours, not a carrier.
+            byte[] home = new byte[] {1, 0, 1, 0, 4, 'A', 'I', 'O', 'S'};
+            return reply(request, 0, 3 + home.length).put((byte) 1)
+                    .putShort((short) home.length).put(home).array();
+        }
         if (command != GET_SUPPORTED && command != GET_SERVING_SYSTEM)
             return reply(request, INVALID_COMMAND, 0).array();
         if (request.length != HEADER) return reply(request, MALFORMED, 0).array();
         if (command == GET_SUPPORTED) {
-            byte[] mask = new byte[1 + GET_SERVING_SYSTEM / 8];
-            mask[GET_SUPPORTED / 8] |= 1 << (GET_SUPPORTED % 8);
-            mask[GET_SERVING_SYSTEM / 8] |= 1 << (GET_SERVING_SYSTEM % 8);
+            int highest = Math.max(GET_HOME, Math.max(GET_SIGNAL, GET_SERVING_SYSTEM));
+            byte[] mask = new byte[1 + highest / 8];
+            for (int bit : new int[] {GET_SUPPORTED, GET_SIGNAL, GET_SERVING_SYSTEM, GET_HOME})
+                mask[bit / 8] |= 1 << (bit % 8);
             return reply(request, 0, 5 + mask.length).put((byte) 0x10)
                     .putShort((short) (2 + mask.length)).putShort((short) mask.length).put(mask).array();
         }
@@ -89,6 +101,28 @@ final class QmiNas {
                 .put(state.voice.code).put(state.packet.code).put(state.rat.family).put((byte) radios);
         if (radios == 1) out.put(state.rat.code);
         return out.array();
+    }
+
+    /**
+     * Simulated voice service for clients that will not finish modem bring-up
+     * while CS registration stays unknown. Packet attachment is copied from the
+     * host only when that snapshot is actually in service. The fixed LTE fallback
+     * is not a reading from the Android radio.
+     */
+    static State line(State host) {
+        if (host != null && host.registration == Registration.IN_SERVICE
+                && host.packet == Attach.ATTACHED && host.rat != Rat.UNKNOWN)
+            return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.ATTACHED, host.rat);
+        return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.DETACHED, Rat.LTE);
+    }
+
+    private static byte[] signal(byte[] request) {
+        boolean bare = request.length == HEADER;
+        boolean masked = request.length == HEADER + 5 && request[HEADER] == 0x10
+                && (request[HEADER + 1] & 0xff) == 2 && request[HEADER + 2] == 0;
+        if (!bare && !masked) return reply(request, MALFORMED, 0).array();
+        // Fixed simulated RSSI. Not a survey, not the Android signal bar.
+        return reply(request, 0, 5).put((byte) 1).putShort((short) 2).put((byte) -75).put((byte) 8).array();
     }
 
     private static ByteBuffer reply(byte[] request, int error, int extra) {

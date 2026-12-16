@@ -94,7 +94,8 @@ def verify(path, preview=False):
                 if name == 'ikernel':
                     require(all(s in elf for s in (b'/dev/qmux1',b'/dev/qmux2',b'aios-qmux',
                             b'AppleBasebandPCIControl', b'AppleBasebandPCIInterface',
-                            b'ABPInterfaceProtocol', b'ABPInterfaceUnit')),
+                            b'AppleIPAppender', b'ABPInterfaceProtocol', b'ABPInterfaceUnit',
+                            b'bootstage')),
                             'Missing AIOS modem transport')
                 if name == 'fwprep':
                     if __package__:
@@ -103,6 +104,7 @@ def verify(path, preview=False):
                         from services import STAMP
                     require(STAMP.encode('ascii') in elf, 'Missing AIOS service migration')
                     require(b'AIOS jobs account=' in elf, 'Missing service cache check')
+                    require(b'AIOS,virtual-baseband' in elf, 'Missing virtual baseband marker')
                 if name == 'idroidpanel':
                     require(elf.count(b'Java_dev_aios_mobile_DisplayLink_')>=8, 'Missing display JNI')
             require(b'Ldev/aios/mobile/ConsoleActivity;' in apk.read('classes.dex'), 'Missing console')

@@ -1,5 +1,9 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## Virtual line • 16 December 2026
+
+The non-cellular CommCenter job was why the guest never opened QMUX. Keep a baseband marker, answer DMS, UIM, NAS and Voice locally, and let one simulated call change state. Do not open the Android dialer from that dial, and do not describe the conversation state as audio or as a carrier call. Apple Account jobs already start on demand. Do not invent ADI provisioning or a Secure Enclave attestation. The limits are listed in [EMULATION.md](EMULATION.md).
+
 ## 0.5 amendment • 15 December 2026
 
 Use one iPhone 14 guest. Test a cold boot with a disposable data volume before upgrading a populated device. Retain native Apple UI, foreground-only sharing and the existing user’s opt-in choices.

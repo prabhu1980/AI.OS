@@ -30,13 +30,15 @@ QMUX carries QMI requests and responses between a guest modem client and Android
 
 The [kernel overlay](tools/kernel_overlay.py) exposes `/dev/qmux1` and `/dev/qmux2` to recognized iOS CommCenter executable paths. The [channel opener](kernel/aios_radio.h) connects to [RadioLink](src/RadioLink.java) over local packet sockets. Both ends check the Android user ID.
 
-When both app-owned sockets are present, only CommCenter’s IOKit registry gains an `AppleBasebandPCIControl` service and two `AppleBasebandPCIInterface` services for `qmux1` and `qmux2`. The [adapter](kernel/aios_pci.h) supports type-0 clients, open and close, and synchronous nonblocking packet reads and writes up to 4,096 bytes. Asynchronous calls and out-of-line buffers are unsupported. The [global device tree still omits the baseband](https://github.com/tiann/iDroid/blob/5513f0fb126205b2e983ee9810548dd8be78907d/tools/fwprep/registry.go#L511-L514).
+When both app-owned sockets are present, only CommCenter’s IOKit registry gains an `AppleBasebandPCIControl` service and two `AppleBasebandPCIInterface` services for `qmux1` and `qmux2`. The [adapter](kernel/aios_pci.h) supports type-0 clients, open and close, and synchronous nonblocking packet reads and writes up to 4,096 bytes. Asynchronous calls and out-of-line buffers are unsupported. Firmware preparation replaces the removed baseband node with a marker, `AIOS,virtual-baseband`. The original Apple baseband node stays deleted so BBUpdater has no firmware personality to boot. [What that marker can and cannot do](EMULATION.md).
 
 | QMI service | Implemented behavior |
 | --- | --- |
-| Control | [QmiSession](src/QmiSession.java) reports the partial services, allocates and releases clients, and clears clients and subscriptions on channel sync or disconnect. |
-| Network Access Service (NAS) | [QmiNas](src/QmiNas.java) answers supported-message and serving-system queries. It can report a connected packet service and its radio technology. Voice registration stays unknown. |
-| VOICE | Dial is absent from the supported-message list. A [dial request](src/QmiVoice.java) can open Android review for one number while focused. It always returns failure with no guest call ID. Replaying the transaction cannot reopen review. |
+| Control | [QmiSession](src/QmiSession.java) reports DMS, NAS, WMS, Voice and UIM, allocates and releases clients, and clears clients and subscriptions on channel sync or disconnect. |
+| DMS | [QmiDms](src/QmiDms.java) reports operating mode online, UIM initialization complete, and the null IMEI `000000000000000`. |
+| UIM | [QmiUim](src/QmiUim.java) reports one present card and a ready USIM with no secrets. |
+| Network Access Service (NAS) | [QmiNas](src/QmiNas.java) answers supported-message, signal, home-network and serving-system queries. Voice is registered on test network 001/01. Packet attachment follows Android only when cellular data is actually connected. |
+| VOICE | [Dial](src/QmiVoice.java) returns one simulated call id. Indications then report originating, alerting and conversation. End call finishes it. The number is not stored and Android is not asked to dial. |
 | WMS | A client must enable new-message reports and select a supported point-to-point delivery route. Exactly one channel must be subscribed. [QmiSms](src/QmiSms.java) encodes validated incoming 3GPP SMS segments as WMS event reports. Android handles the network acknowledgement. |
 
 On Android 13 or later, [AndroidRadio](src/AndroidRadio.java) uses [READ_BASIC_PHONE_STATE](https://developer.android.com/reference/android/Manifest.permission#READ_BASIC_PHONE_STATE) for a single read per serving-system query. The active and default data subscriptions must agree, with a stable connected state and known network type. Otherwise the query reports information unavailable. No subscription identifier leaves Android. There is no continuous listener or cached reading.

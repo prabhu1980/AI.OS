@@ -143,12 +143,13 @@ def build_firmware(overlay=None):
         sources(fw)
         if overlay:
             def fixed_sources():
+                editable = set(FILES) | {"registry.go"}
                 return {p.relative_to(fw): hashlib.sha256(p.read_bytes()).digest()
-                        for p in fw.rglob("*") if p.is_file() and p.relative_to(fw).as_posix() not in FILES}
+                        for p in fw.rglob("*") if p.is_file() and p.relative_to(fw).as_posix() not in editable}
             before = fixed_sources()
             overlay(fw)
             if fixed_sources() != before:
-                raise ValueError("Only the pinned launchd policy and its tests may be overlaid")
+                raise ValueError("Only the launchd policy, its tests and registry.go may be overlaid")
         env = dict(os.environ, GOTOOLCHAIN="local", GOWORK="off", GOENV="off", CGO_ENABLED="0",
                    GOFLAGS="-mod=readonly", GOCACHE=str(WORK / "cache"), GOMODCACHE=str(WORK / "gomod"),
                    GIT_CEILING_DIRECTORIES=str(WORK), GOTMPDIR=tmp, TEMP=tmp, TMP=tmp, TMPDIR=tmp)

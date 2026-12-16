@@ -20,7 +20,7 @@ python -B tools/check_profile.py build/AIOS-arm64.apk
 Get-FileHash -Algorithm SHA256 -LiteralPath build/AIOS-arm64.apk,build/AIOS-Link.ipa,build/radio-compile/libikernel.so,build/fw-study/libfwprep.so
 ```
 
-The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 6. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
+The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 7 (`0.6.0-alpha`). Version code 6 remains the published 0.5.0-alpha APK. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
 
 ```powershell
 @'

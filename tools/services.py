@@ -84,3 +84,64 @@ def apply(fw: Path):
     tests = once(tests, key, checks + key)
     policy.write_text(data, encoding="utf-8", newline="\n")
     fixture.write_text(tests, encoding="utf-8", newline="\n")
+    registry = fw / "registry.go"
+    registry.write_text(virtual_baseband(registry.read_text(encoding="utf-8")),
+                        encoding="utf-8", newline="\n")
+
+
+def virtual_baseband(data: str) -> str:
+    """Keep a baseband node so cellular CommCenter can load, without Apple's firmware node.
+
+    The original drop made launchd start the non-cellular job, which never opens QMUX.
+    The replacement is a marker. It does not contain baseband firmware, an eUICC or a
+    carrier personality. BBUpdater has nothing to personalize.
+    """
+    needle = "No modem either: without the baseband node"
+    if data.count(needle) != 1 or data.count('drop(tree, "baseband")') != 1:
+        raise ValueError("Unexpected baseband policy")
+    start = data.rfind("//", 0, data.index(needle))
+    end = data.index('drop(tree, "baseband")') + len('drop(tree, "baseband")')
+    note = """// AIOS virtual baseband. The IPSW node is removed so BBUpdater has no Apple
+\t// firmware personality to boot. A marker named baseband remains so launchd loads
+\t// cellular CommCenter instead of the non-cellular job. There is no RF, no carrier
+\t// registration, no eUICC and no baseband firmware. The kernel answers QMI on the
+\t// virtual PCI modem. See kernel/aios_pci.h.
+\taiosVirtualBaseband(tree, id)"""
+    data = data[:start] + note + data[end:]
+    marker = "func framebufferLayers()"
+    if data.count(marker) != 1:
+        raise ValueError("Unexpected registry layout")
+    helper = '''// aiosVirtualBaseband publishes the marker consumed by launchd's baseband check.
+// compatible "AIOS,virtual-baseband" is not an Apple modem. bootstage 3 means the
+// virtual QMI modem is already online. It cannot place a carrier call.
+func aiosVirtualBaseband(tree *regNode, id *ids) {
+	var strip func(n *regNode)
+	strip = func(n *regNode) {
+		kept := n.children[:0]
+		for _, c := range n.children {
+			if c.name != "baseband" {
+				kept = append(kept, c)
+			}
+		}
+		n.children = kept
+		for _, c := range n.children {
+			strip(c)
+		}
+	}
+	strip(tree)
+	tree.children = append(tree.children, &regNode{
+		name: "baseband", class: "AppleBaseband",
+		chain: []string{"AppleBaseband", "IOService", "IORegistryEntry", "OSObject"},
+		planes: 3, id: id.take(),
+		props: vDict{
+			{"IOClass", vStr("AppleBaseband")},
+			{"device_type", vStr("baseband")},
+			{"compatible", vStr("AIOS,virtual-baseband")},
+			{"bootstage", vU32(3)},
+			{"aios-simulated", vBool(true)},
+		},
+	})
+}
+
+'''
+    return data.replace(marker, helper + marker, 1)

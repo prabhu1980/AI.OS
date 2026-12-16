@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.aios.mobile;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * One QMUX connection with discovery, read-only packet service, VOICE review and
- * live WMS delivery. No modem control, subscriber identity or carrier call state.
+ * One QMUX connection. DMS, UIM, NAS and VOICE describe a simulated line:
+ * a null IMEI, a card with no secrets, test-network voice registration and
+ * one call state machine. Nothing here places a carrier call or bridges audio.
+ * The review callback is retained so older call sites still compile. Simulated
+ * dial does not invoke it. A guest call must not open the Android dialer.
  *
  * Wire references from the libqmi contributors, release 1.36.0
  * https://github.com/linux-mobile-broadband/libqmi/blob/1.36.0/data/qmi-service-ctl.json#L36-L149
@@ -22,7 +27,7 @@ import java.util.function.Supplier;
  * https://github.com/linux-mobile-broadband/libqmi/blob/1.36.0/src/libqmi-glib/qmi-errors.h
  */
 final class QmiSession {
-    private static final int CTL = 0, WMS = 5, VOICE = 9;
+    private static final int CTL = 0, DMS = QmiDms.SERVICE, WMS = 5, VOICE = 9, UIM = QmiUim.SERVICE;
     private static final int VERSION = 0x21, ALLOCATE = 0x22, RELEASE = 0x23, SYNC = 0x27;
     private static final int SUPPORTED = 0x1e;
     private static final int DIAL = 0x20, SET_REPORT = 0x01, SET_ROUTES = 0x32;
@@ -34,15 +39,17 @@ final class QmiSession {
     // Revision 0.1 identifies our partial implementations, not a hardware modem
     // or the version of the libqmi library. Never infer service from the SIM.
     private static final int NAS = QmiNas.SERVICE;
-    private static final byte[] VERSIONS = versionList(CTL, NAS, WMS, VOICE);
+    private static final byte[] VERSIONS = versionList(CTL, DMS, NAS, WMS, VOICE, UIM);
     private static final byte[] WMS_MESSAGES = supported(SET_REPORT, SET_ROUTES);
-    // DIAL always fails. Reviewing a number on Android is not a carrier call.
-    private static final byte[] VOICE_MESSAGES = supported();
+    private static final byte[] VOICE_MESSAGES = supported(
+            QmiVoice.REGISTER, DIAL, QmiVoice.END, QmiVoice.ANSWER, QmiVoice.GET_ALL);
 
     // Never reuse a client ID on this connection. An old queued packet cannot
     // address a replacement client. A new connection gets an independent session.
     private int nextClient = 1;
-    private int voice, wms, nas, routes;
+    private int voice, wms, nas, dms, uim, routes;
+    private int callId, callTx, callState, callHash;
+    private final List<byte[]> indications = new ArrayList<>();
     private long subscriptionRevision;
     private Supplier<QmiNas.State> network;
     private boolean reports, closed;
@@ -107,8 +114,9 @@ final class QmiSession {
             int transaction = control ? data[7] & 255 : le16(data, 7);
             if (transaction == 0) return null;
             int command = le16(data, head - 4);
-            if (service == NAS) return networkReply(data, client, command);
-            return dispatch(data, service, client, transaction, command, head);
+        if (service == NAS) return networkReply(data, client, command);
+        if (service == DMS || service == UIM) return identity(data, service, client);
+        return dispatch(data, service, client, transaction, command, head);
         } finally {
             Arrays.fill(data, (byte) 0);
         }
@@ -134,25 +142,19 @@ final class QmiSession {
         }
     }
 
+    private synchronized byte[] identity(byte[] data, int service, int client) {
+        if (closed) return null;
+        int owner = service == DMS ? dms : uim;
+        if (owner == 0 || client != owner) return result(data, INVALID_CLIENT);
+        return service == DMS ? QmiDms.handle(data) : QmiUim.handle(data);
+    }
+
     private synchronized byte[] dispatch(byte[] data, int service, int client, int transaction,
                                          int command, int head) {
         if (closed) return null;
         if (service == CTL) return control(data, command);
-        if (service == VOICE && command == DIAL) {
-            // Even a valid request gets a definitive guest failure. A separate
-            // Android confirmation cannot establish an iOS carrier call.
-            byte[] failure = QmiVoice.reject(data, CALL_FAILED);
-            if (client == voice && !voiceSeen.get(transaction) && failure != null) {
-                voiceSeen.set(transaction);
-                String number = QmiVoice.number(data);
-                if (number != null && review != null) {
-                    try { review.accept(number); }
-                    catch (RuntimeException unavailable) { /* Never retry a review. */ }
-                }
-            }
-            return failure;
-        }
-        if (service != WMS && service != VOICE) return result(data, INVALID_SERVICE);
+        if (service == VOICE) return voice(data, client, transaction, command, head);
+        if (service != WMS) return result(data, INVALID_SERVICE);
         if (client != (service == WMS ? wms : voice)) return result(data, INVALID_CLIENT);
         if (command == SUPPORTED) {
             if (data.length != head) return result(data, MALFORMED);
@@ -191,14 +193,18 @@ final class QmiSession {
         if (command != ALLOCATE && command != RELEASE) return result(data, INVALID_COMMAND);
         if (!only(data, CTL_HEADER, 1, command == ALLOCATE ? 1 : 2)) return result(data, MALFORMED);
         int service = data[15] & 255;
-        if (service != WMS && service != VOICE && service != NAS) return result(data, INVALID_SERVICE);
-        int client = service == NAS ? nas : service == WMS ? wms : voice;
+        if (service != WMS && service != VOICE && service != NAS && service != DMS && service != UIM)
+            return result(data, INVALID_SERVICE);
+        int client = service == NAS ? nas : service == WMS ? wms : service == VOICE ? voice
+                : service == DMS ? dms : uim;
         if (command == ALLOCATE) {
             if (client != 0 || nextClient >= 255) return result(data, EXHAUSTED);
             client = nextClient++;
             if (service == NAS) nas = client;
             else if (service == WMS) wms = client;
-            else voice = client;
+            else if (service == VOICE) voice = client;
+            else if (service == DMS) dms = client;
+            else uim = client;
         } else {
             if (client == 0 || (data[16] & 255) != client) return result(data, INVALID_CLIENT);
             clear(service);
@@ -276,8 +282,83 @@ final class QmiSession {
         return null;
     }
 
+    /** Indications queued by the last request. The caller sends them after the response. */
+    synchronized byte[][] takeIndications() {
+        if (indications.isEmpty()) return new byte[0][];
+        byte[][] out = indications.toArray(new byte[0][]);
+        indications.clear();
+        return out;
+    }
+
+    private void queue(byte[] frame) {
+        if (frame != null) indications.add(frame);
+    }
+
+    /**
+     * One simulated mobile-originated call. Invalid numbers fail. A second call
+     * fails while the first is up. Replaying the transaction that created the
+     * call returns the same call id and does not emit another indication.
+     * Android is not asked to dial.
+     */
+    private byte[] voice(byte[] data, int client, int transaction, int command, int head) {
+        if (client != voice) {
+            if (command == DIAL) return QmiVoice.reject(data, CALL_FAILED);
+            return result(data, INVALID_CLIENT);
+        }
+        if (command == SUPPORTED) {
+            if (data.length != head) return result(data, MALFORMED);
+            return response(data, 0, 0x10, VOICE_MESSAGES);
+        }
+        if (command == QmiVoice.REGISTER) return result(data, 0);
+        if (command == DIAL) return dial(data, transaction);
+        if (command == QmiVoice.GET_ALL) {
+            if (data.length != head) return result(data, MALFORMED);
+            return response(data, 0, 0x10, QmiVoice.describe(callId, callState));
+        }
+        if (command == QmiVoice.END || command == QmiVoice.ANSWER) return callControl(data, command);
+        return result(data, INVALID_COMMAND);
+    }
+
+    private byte[] dial(byte[] data, int transaction) {
+        byte[] failure = QmiVoice.reject(data, CALL_FAILED);
+        if (failure == null) return null;
+        if (voiceSeen.get(transaction)) {
+            boolean same = callId != 0 && transaction == callTx && Arrays.hashCode(data) == callHash;
+            return same ? QmiVoice.started(data, callId) : failure;
+        }
+        voiceSeen.set(transaction);
+        if (QmiVoice.number(data) == null || callId != 0) return failure;
+        callId = 1;
+        callTx = transaction;
+        callHash = Arrays.hashCode(data);
+        callState = QmiVoice.CONVERSATION;
+        queue(QmiVoice.indication(voice, callId, QmiVoice.ORIGINATING));
+        queue(QmiVoice.indication(voice, callId, QmiVoice.ALERTING));
+        queue(QmiVoice.indication(voice, callId, QmiVoice.CONVERSATION));
+        return QmiVoice.started(data, callId);
+    }
+
+    private byte[] callControl(byte[] data, int command) {
+        int id = QmiVoice.callId(data, command);
+        if (id < 0) return result(data, MALFORMED);
+        if (id != callId) return result(data, CALL_FAILED);
+        if (command == QmiVoice.ANSWER && callState != QmiVoice.INCOMING)
+            return result(data, CALL_FAILED);
+        if (command == QmiVoice.END) {
+            int ended = callId;
+            callId = 0;
+            callState = 0;
+            callTx = 0;
+            queue(QmiVoice.indication(voice, ended, QmiVoice.FINISHED));
+            return response(data, 0, 0x10, new byte[] {(byte) ended});
+        }
+        return response(data, 0, 0x10, new byte[] {(byte) id});
+    }
+
     private void clear(int service) {
         if (service == NAS) nas = 0;
+        else if (service == DMS) dms = 0;
+        else if (service == UIM) uim = 0;
         else if (service == WMS) {
             subscriptionRevision++;
             reports = false;
@@ -286,11 +367,18 @@ final class QmiSession {
         } else {
             voice = 0;
             voiceSeen.clear();
+            callId = 0;
+            callState = 0;
+            callTx = 0;
+            callHash = 0;
+            indications.clear();
         }
     }
 
     private void clearClients() {
         clear(NAS);
+        clear(DMS);
+        clear(UIM);
         clear(VOICE);
         clear(WMS);
     }
