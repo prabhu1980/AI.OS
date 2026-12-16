@@ -33,7 +33,11 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Locale;
+
+import dev.aios.mobile.hal.LabOverride;
 
 /** Android hardware checks. No stream is opened and no sample is saved by this screen. */
 final class HardwarePanel {
@@ -49,7 +53,7 @@ final class HardwarePanel {
     private final boolean dark;
     private final LinearLayout panel;
     private final Switch camera;
-    private final TextView access, lenses, place, reading, power, haptic;
+    private final TextView access, lenses, place, reading, power, haptic, labStatus;
     private final Button allow, settings, locate, test;
     private final SensorManager manager;
     private final RotationSource rotationSource;
@@ -151,9 +155,66 @@ final class HardwarePanel {
         place.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         locate = button(where, "Allow location", 4, false, v -> requestLocation());
 
+        LinearLayout lab = section();
+        glyph(line(lab, "Lab values", true, 0), 12, false);
+        labStatus = line(lab, "", false, 4);
+        labStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        button(lab, "Cycle airplane", 5, false, v -> cycleAirplane());
+        button(lab, "Cycle signal bars", 8, false, v -> cycleBars());
+        button(lab, "Cycle battery", 3, false, v -> cycleBattery());
+        button(lab, "Cycle lab GPS", 4, false, v -> cycleFix());
+
         updateAccess();
         updateLocation();
         updateBattery();
+        updateLab();
+    }
+
+    private Path labFile() {
+        return activity.getFilesDir().toPath().resolve("aios-lab.txt");
+    }
+
+    private LabOverride labNow() {
+        LabOverride current = LabOverride.read(labFile());
+        return current.valid() ? current : LabOverride.none();
+    }
+
+    private void saveLab(LabOverride next) {
+        try {
+            next.store(labFile());
+        } catch (IOException unavailable) {
+            labStatus.setText("Lab file could not be saved.");
+            return;
+        }
+        updateLab();
+    }
+
+    private void updateLab() {
+        LabOverride current = LabOverride.read(labFile());
+        labStatus.setText(current.summary()
+                + " Airplane, bars and battery reach the guest. GPS uses the location pipe. Sensor samples are unchanged.");
+    }
+
+    private void cycleAirplane() {
+        Boolean current = labNow().airplane();
+        Boolean next = current == null ? Boolean.TRUE : current ? Boolean.FALSE : null;
+        saveLab(labNow().withAirplane(next));
+    }
+
+    private void cycleBars() {
+        Integer current = labNow().bars();
+        Integer next = current == null ? 0 : current == 0 ? 2 : current == 2 ? 4 : null;
+        saveLab(labNow().withBars(next));
+    }
+
+    private void cycleBattery() {
+        Integer current = labNow().batteryPercent();
+        Integer next = current == null ? 15 : current == 15 ? 100 : null;
+        saveLab(labNow().withBattery(next));
+    }
+
+    private void cycleFix() {
+        saveLab(labNow().withLabFix(!labNow().hasFix()));
     }
 
     View view() { return panel; }

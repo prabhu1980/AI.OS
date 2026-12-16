@@ -258,6 +258,11 @@ def overlay(app):
         SimCall.permission(this, request, results);''')
     for hook in ('onStop','onDestroy'):
         change('MainActivity',f'super.{hook}();',f'BluetoothAccessory.stop(this);\n        SimCall.stop(this);\n        super.{hook}();')
+    change('BatteryLink','int percent = Math.max(0, Math.min(100, level * 100 / scale));',
+           '''int percent = Math.max(0, Math.min(100, level * 100 / scale));
+        Integer labBattery = dev.aios.mobile.hal.LabOverride.read(
+                new java.io.File(app.getFilesDir(), "aios-lab.txt").toPath()).batteryPercent();
+        if (labBattery != null) percent = labBattery;''')
     change('MainActivity','new AudioLink();','new AudioLink(getApplicationContext());')
     change('AudioLink','private volatile boolean running = true;', '''private final android.content.Context app;
     AudioLink(android.content.Context app) { this.app = app; }

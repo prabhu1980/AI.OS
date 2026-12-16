@@ -50,7 +50,7 @@ Leave Apple Account fields blank. iCloud, App Store downloads, iMessage and Find
 | Camera | The iPhone registry now includes iDroid's experimental camera and preview-scaler nodes. `FirmwareLoaded` means the shim is listed. It does not mean a photo was captured. Capture still uses the packaged driver and Android's camera permission, and no guest photo has been verified. |
 | Audio | The upstream audio driver is packaged. Routing a simulated voice call into it is not implemented. Media playback is a separate path. |
 | Bluetooth | `bluetoothd` is kept idle because the guest has no controller. Turning that check off without a controller makes the daemon spin. Link can still open Android pairing, pick a media output and read one LE battery value. |
-| Location | A fresh Android fix is published for `/usr/libexec/idroid-location`. That daemon asks Core Location to simulate it. `locationd` may reject the ad-hoc client, and Apple's location servers are not contacted. |
+| Location | A fresh Android fix, or a lab fix from the Hardware screen, is published for `/usr/libexec/idroid-location`. That daemon asks Core Location to simulate it. `locationd` may reject the ad-hoc client, and Apple's location servers are not contacted. |
 | Push | `apsd` may start on demand. Apple will not issue a device token without the attestation above, so app push does not arrive. |
 | Game Center | `gamed` and `gamepolicyd` are restored on demand, so a game's XPC lookup can start them. They cannot sign in, submit a score, or download a Game Center profile from Apple. |
 | App Store and StoreKit | `appstored`, `amsaccountsd` and `itunesstored` are already restored on demand. A receipt, a download, and FairPlay still stop on the account limits above. `fairplayd` stays disabled. |
