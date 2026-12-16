@@ -1,5 +1,9 @@
 # AIOS status
 
+## Source after the virtual line · 16 December 2026
+
+`gamed` and `gamepolicyd` are restored on demand, and the iPhone registry includes the upstream experimental camera nodes. JVM job-report parsing accepts the new counter. No phone has booted this tree. Game Center still cannot sign in. A guest photo is unverified. A fresh Android location fix is published for the guest location daemon, and `locationd` may refuse it. Push, StoreKit purchases, iMessage registration, iCloud sync and Face ID remain outside what this phone can attest. Made by Purpledrops from heaven.
+
 ## Source after 0.5.0-alpha · 16 December 2026
 
 The virtual line in this tree is covered by the JVM suites: discovery now lists DMS and UIM, a dial returns a call id and three call-state indications, and a replay does not open Android. No physical phone has booted this tree. The 0.5.0-alpha results below still describe the last published APK. Simulated voice registration is not a carrier result. Apple Account sign-in is still blocked on attestation, as [EMULATION.md](EMULATION.md) records.

@@ -47,18 +47,23 @@ Leave Apple Account fields blank. iCloud, App Store downloads, iMessage and Find
 | Area | State in this tree |
 | --- | --- |
 | Motion and orientation | iDroid already publishes accelerometer, gyro, compass, device-motion and orientation services, filled from the phone's sensors. |
-| Camera | The upstream registry still omits the experimental camera nodes unless firmware preparation is asked for them. The camera capture bundle is in the APK. Advertising `FirmwareLoaded` without a verified guest session is not turned on here. |
+| Camera | The iPhone registry now includes iDroid's experimental camera and preview-scaler nodes. `FirmwareLoaded` means the shim is listed. It does not mean a photo was captured. Capture still uses the packaged driver and Android's camera permission, and no guest photo has been verified. |
 | Audio | The upstream audio driver is packaged. Routing a simulated voice call into it is not implemented. Media playback is a separate path. |
 | Bluetooth | `bluetoothd` is kept idle because the guest has no controller. Turning that check off without a controller makes the daemon spin. Link can still open Android pairing, pick a media output and read one LE battery value. |
 | Location | A fresh Android fix is published for `/usr/libexec/idroid-location`. That daemon asks Core Location to simulate it. `locationd` may reject the ad-hoc client, and Apple's location servers are not contacted. |
 | Push | `apsd` may start on demand. Apple will not issue a device token without the attestation above, so app push does not arrive. |
+| Game Center | `gamed` and `gamepolicyd` are restored on demand, so a game's XPC lookup can start them. They cannot sign in, submit a score, or download a Game Center profile from Apple. |
+| App Store and StoreKit | `appstored`, `amsaccountsd` and `itunesstored` are already restored on demand. A receipt, a download, and FairPlay still stop on the account limits above. `fairplayd` stays disabled. |
+| iMessage and FaceTime | `imagent` and `identityservicesd` are already restored on demand. Registration with Apple's identity servers is not simulated. A FaceTime invitation can still be opened in the Android browser. |
+| iCloud and CloudKit | `cloudd` is already restored on demand. Sync, backup, and a CloudKit account do not exist without an accepted Apple ID. |
+| Face ID and Touch ID | `biometrickitd` is not in the disabled list, so it is not stripped. There is no Pearl sensor and no Secure Enclave. A successful biometric match is not returned. |
 | Wi-Fi | The guest reports the current connection. Stock Settings switches do not control Android radios. |
 | Apple Watch | Companion jobs stay disabled. There is no guest Bluetooth controller to pair one. |
 | Apple Intelligence | The iPhone 14 profile is outside Apple's supported devices. A different label does not add the hardware. |
 
 ## Hardware abstraction layer
 
-[HAL.md](HAL.md) is the registry. Each subsystem samples coarse Android facts, or reports that it cannot. The guest receives `AIOS-hardware.txt` while AIOS Link is active. That file does not replace Core Motion or LocalAuthentication. A fresh host location fix is delivered separately, through `net.aios.location`.
+[HAL.md](HAL.md) is the registry. Each subsystem samples coarse Android facts, or reports that it cannot. The guest receives `AIOS-hardware.txt` while AIOS Link is active. That file does not replace Core Motion or LocalAuthentication. A fresh host location fix is delivered separately, through `net.aios.location`. `gamed` and `gamepolicyd` start on demand, and the iPhone registry lists the experimental camera nodes. Game Center still cannot sign in, and a captured photo is not verified.
 
 ## Hard limits
 

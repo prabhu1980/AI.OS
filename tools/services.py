@@ -9,7 +9,9 @@ from pathlib import Path
 
 SPEECH = ("siriknowledged", "sirittsd", "corespeechd", "siriappintentsd")
 PHONE = ("CommCenter", "CommCenterMobileHelper", "telephonyutilities.callservicesd", "imagent")
-STAMP = "aios-iphone-17-1"
+# Game Center's XPC servers. They can start. They cannot sign in to Apple.
+GAMES = ("gamed", "gamepolicyd")
+STAMP = "aios-iphone-17-2"
 
 
 def once(data, before, after):
@@ -25,7 +27,7 @@ def apply(fw: Path):
     tests = fixture.read_text(encoding="utf-8")
     data = once(data, 'const launchdPruneVersion = "p1-2-v17\\n"',
                 f'const launchdPruneVersion = "{STAMP}\\n"')
-    labels = "".join(f'\t"com.apple.{job}",\n' for job in SPEECH + PHONE)
+    labels = "".join(f'\t"com.apple.{job}",\n' for job in SPEECH + PHONE + GAMES)
     for label in labels.splitlines(keepends=True):
         data = once(data, label, "")
     # Same migration path as the account jobs. Restore from the original
@@ -56,19 +58,19 @@ def apply(fw: Path):
 		}
 		return n
 	}
-	return fmt.Sprintf("AIOS jobs account=%d/14 phone=%d/4 speech=%d/4",
-		count(accountServiceLabels), count([]string{PHONE}), count([]string{SPEECH}))
+	return fmt.Sprintf("AIOS jobs account=%d/14 phone=%d/4 speech=%d/4 games=%d/2",
+		count(accountServiceLabels), count([]string{PHONE}), count([]string{SPEECH}), count([]string{GAMES}))
 }
 
 '''
-    for group, items in (("PHONE", PHONE), ("SPEECH", SPEECH)):
+    for group, items in (("PHONE", PHONE), ("SPEECH", SPEECH), ("GAMES", GAMES)):
         report = report.replace("{" + group + "}", "{" + ", ".join(f'"com.apple.{i}"' for i in items) + "}")
     key = "func ensureOwnJobs(root string) error {"
     data = once(data, key, report + key)
     key = "\tif !ownJobs(root, lds) {"
     data = once(data, key, "\tfmt.Println(aiosJobReport(lds))\n" + key)
     key = "\tjob, ok := jobs[chronodKey].(map[string]any)"
-    checks = '''	if got := aiosJobReport(jobs); got != "AIOS jobs account=14/14 phone=4/4 speech=4/4" {
+    checks = '''	if got := aiosJobReport(jobs); got != "AIOS jobs account=14/14 phone=4/4 speech=4/4 games=2/2" {
 		t.Errorf("restored job report %s", got)
 	}
 	partial := map[string]any{
@@ -77,7 +79,7 @@ def apply(fw: Path):
 		"c": map[string]any{"Label": "com.apple.CommCenter"},
 		"d": map[string]any{"Label": "com.apple.corespeechd", "MachServices": map[string]any{"s": true}, "KeepAlive": true},
 	}
-	if got := aiosJobReport(partial); got != "AIOS jobs account=1/14 phone=0/4 speech=0/4" {
+	if got := aiosJobReport(partial); got != "AIOS jobs account=1/14 phone=0/4 speech=0/4 games=0/2" {
 		t.Errorf("partial job report %s", got)
 	}
 '''
@@ -85,8 +87,20 @@ def apply(fw: Path):
     policy.write_text(data, encoding="utf-8", newline="\n")
     fixture.write_text(tests, encoding="utf-8", newline="\n")
     registry = fw / "registry.go"
-    registry.write_text(virtual_baseband(registry.read_text(encoding="utf-8")),
+    registry.write_text(enable_camera(virtual_baseband(registry.read_text(encoding="utf-8"))),
                         encoding="utf-8", newline="\n")
+
+
+def enable_camera(data: str) -> str:
+    """Advertise the upstream experimental camera nodes on the iPhone registry.
+
+    The nodes are iDroid's. FirmwareLoaded means the shim is listed, not that a
+    photo was taken. fairplayd, SEP attestation and a verified capture stay out.
+    """
+    key = "reg = buildRegistry(dt, false)"
+    if data.count(key) != 1:
+        raise ValueError("Unexpected camera registry switch")
+    return data.replace(key, "reg = buildRegistry(dt, true) // AIOS experimental camera nodes", 1)
 
 
 def virtual_baseband(data: str) -> str:

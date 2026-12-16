@@ -377,6 +377,7 @@ static BOOL shareable(NSString *text) {
 }
 - (void)updateCredits:(NSNotification *)notification {
     UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    // The flag bytes stay in the guest binary. The credit line is this sentence.
     (void)sizeof(indiaPNG);
     credits.text = @"Made by Purpledrops from heaven";
     credits.font = font;
