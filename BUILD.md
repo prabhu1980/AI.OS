@@ -20,7 +20,7 @@ python -B tools/check_profile.py build/AIOS-arm64.apk
 Get-FileHash -Algorithm SHA256 -LiteralPath build/AIOS-arm64.apk,build/AIOS-Link.ipa,build/radio-compile/libikernel.so,build/fw-study/libfwprep.so
 ```
 
-The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 7 (`0.6.0-alpha`). Version code 6 remains the published 0.5.0-alpha APK. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
+The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 9 (`0.8.0-alpha`). Version code 6 remains the published 0.5.0-alpha APK. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
 
 ```powershell
 @'
@@ -48,9 +48,9 @@ Compare a downloaded APK’s SHA-256 with its release’s `SHA256SUMS.txt`. A fr
 
 [firmware.py](tools/firmware.py) verifies the v0.8 `tools/fwprep` tree and takes only `launchd.go` and `launchd_test.go` from [iDroid commit 03b47fa](https://github.com/tiann/iDroid/tree/03b47fa93074ccf5f3d329d1106899e22150f652/tools/fwprep) ([upstream change](https://github.com/tiann/iDroid/pull/1627)). It checks the two Git blob IDs and Go module checksums, patches a private copy of go-apfs and uses NDK Clang with cgo for Android ARM64 API 29. The full build passes [services.apply](tools/services.py) to `build_firmware`. Running `firmware.py` alone builds the upstream v17 policy without AIOS changes.
 
-1. **Host tests.** Synthetic plists exercise a fresh installation, prior cache versions, repeated startup, cache recovery and watch exclusions. The tests check that 14 upstream account jobs and eight AIOS phone and speech jobs retain their Mach services without eager starts. Only launchd migration code runs in the isolated host harness.
-2. **Package checks.** `tools/verify.py` checks both QMUX paths, PCI identifiers and the `aios-iphone-17-1` policy stamp inside the packaged ARM64 executables. The offline profile report recognizes the exact reviewed release binaries. A different toolchain can produce an unknown profile. Use the byte comparison above to verify your own package.
-3. **Cold boot on a test phone.** A running session skips migration. After a full guest shutdown, boot the guest again and inspect only the relevant counter with `adb logcat -d -s AIOSJobs:I`. On a complete cache the expected line is `AIOS jobs account=14/14 phone=4/4 speech=4/4`. The helper counts distinct jobs with a Mach service and no eager startup triggers. Missing entries can indicate a different firmware or an incomplete original cache. This check cannot show whether a daemon starts successfully. Keep general boot logs private.
+1. **Host tests.** Synthetic plists exercise a fresh installation, prior cache versions, repeated startup, cache recovery and watch exclusions. The tests check that 14 upstream account jobs and ten AIOS phone, speech and Game Center jobs retain their Mach services without eager starts. Only launchd migration code runs in the isolated host harness.
+2. **Package checks.** `tools/verify.py` checks both QMUX paths, PCI identifiers and the `aios-iphone-17-2` policy stamp inside the packaged ARM64 executables. The offline profile report recognizes the exact reviewed release binaries. A different toolchain can produce an unknown profile. Use the byte comparison above to verify your own package.
+3. **Cold boot on a test phone.** A running session skips migration. After a full guest shutdown, boot the guest again and inspect only the relevant counter with `adb logcat -d -s AIOSJobs:I`. On a complete cache the expected line is `AIOS jobs account=14/14 phone=4/4 speech=4/4 games=2/2`. The helper counts distinct jobs with a Mach service and no eager startup triggers. Missing entries can indicate a different firmware or an incomplete original cache. This check cannot show whether a daemon starts successfully. Keep general boot logs private.
 
 Local tests cannot verify native sign-in, a carrier call, Messages delivery or speech recognition. Each needs a separate test inside a running guest on supported hardware.
 

@@ -1,5 +1,9 @@
 # AIOS • product and engineering plan, 14 December 2026
 
+## Local services • 16 December 2026
+
+Restore Game Center on demand and list the experimental camera nodes. Do not mint an APNs token, a StoreKit receipt, an iMessage registration, an iCloud account, or a Face ID match. Those still require Apple's servers or the Secure Enclave. A fresh Android location fix is already published for the guest location daemon. See [EMULATION.md](EMULATION.md).
+
 ## Virtual line • 16 December 2026
 
 The non-cellular CommCenter job was why the guest never opened QMUX. Keep a baseband marker, answer DMS, UIM, NAS and Voice locally, and let one simulated call change state. Do not open the Android dialer from that dial, and do not describe the conversation state as audio or as a carrier call. Apple Account jobs already start on demand. Do not invent ADI provisioning or a Secure Enclave attestation. The limits are listed in [EMULATION.md](EMULATION.md).

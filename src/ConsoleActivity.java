@@ -542,6 +542,7 @@ public final class ConsoleActivity extends Activity {
         row(6,"FaceTime","Join by invitation only",()->render(FACETIME));
         section("Simulated inside iOS");
         add(label("Apple Phone can see a virtual line and place a simulated call. There is no call audio, and the call does not use your SIM. For a real call, use AIOS Link and confirm it on Android.",16,ink,false),10);
+        add(label("Game Center's services can start when a game asks. They cannot sign in or submit a score. The experimental camera nodes are listed. A captured photo is not verified.",16,ink,false),10);
         section("Unavailable in native iOS");
         add(label("Carrier SMS in Messages, iMessage, native FaceTime, iCloud sync, App Store downloads and Apple Watch pairing.",16,ink,false),10);
         add(label("Apple Account daemons can start. Sign-in still stops because Apple requires Secure Enclave attestation and ADI provisioning, which this phone cannot produce. Leave account fields blank. This iPhone 14 profile does not support Apple Intelligence.",16,ink,false),10);

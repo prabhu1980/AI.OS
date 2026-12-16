@@ -11,8 +11,8 @@ public final class JobReportTest {
     }
 
     public static void main(String[] args) throws Exception {
-        String line = "AIOS jobs account=14/14 phone=4/4 speech=4/4";
-        String partial = "AIOS jobs account=1/14 phone=0/4 speech=3/4";
+        String line = "AIOS jobs account=14/14 phone=4/4 speech=4/4 games=2/2";
+        String partial = "AIOS jobs account=1/14 phone=0/4 speech=3/4 games=0/2";
         assert line.equals(parse("private data\n" + line + "\r\nprivate data"));
         assert partial.equals(parse(partial + "\n"));
         assert parse(line + " extra\n") == null;

@@ -11,7 +11,7 @@ While AIOS Link is active, the registry writes `AIOS-hardware.txt` into the gues
 | radio | host bars, airplane mode, packet-data flag, radio technology | Airplane mode and signal bars are applied to the QMI line. A second dial waits. There is still no carrier audio and no SIM identity. |
 | sensors | host accelerometer, gyroscope, magnetometer, barometer, proximity, light, step counter | Accelerometer, gyroscope, magnetometer, device motion and orientation already arrive as iDroid sensor samples. Barometer, proximity, light and step counter stay presence flags. This kernel has no sample format for them. |
 | location | host, if a location fix is under two minutes old | The fix is written beside the guest root with the boot time of that write. `net.aios.location` adds the time the file has waited, and drops it after two minutes or when Link is away. `/usr/libexec/idroid-location` asks Core Location to simulate it, and clears that simulation when the fix is gone. `locationd` may refuse the client. Coordinates are not in this file. |
-| camera | host front and back feature flags | Front and back frames already use iDroid's camera capture when the camera switch is on and Android allows the camera. This file does not carry a frame. No photo is claimed. |
+| camera | host front and back feature flags | The iPhone registry lists the experimental camera nodes. Front and back frames use iDroid's camera capture when the camera switch is on and Android allows the camera. This file does not carry a frame. No photo is claimed. |
 | audio | host microphone and speaker devices | Media playback already uses the packaged speaker device and can follow a Bluetooth output. The device is output only. There is no microphone capture and no call audio. |
 | wifi | host radio on or off | Scan results are not copied. Stock iOS switches do not control the radio. |
 | bluetooth | host adapter on or off | The guest has no Bluetooth controller. `bluetoothd` stays idle. |
@@ -23,7 +23,7 @@ While AIOS Link is active, the registry writes `AIOS-hardware.txt` into the gues
 | display | host brightness and Night Display | True Tone is unavailable. Orientation still follows iDroid's motion path. |
 | push | unavailable | `apsd` may start. Apple does not issue a device token here. |
 | store | unavailable | Store daemons may start. There is no receipt and no download. |
-| games | unavailable | Game Center sign-in is not performed. |
+| games | unavailable | `gamed` and `gamepolicyd` start on demand. Game Center sign-in is not performed. |
 | cloud | unavailable | iCloud and CloudKit sync are not performed. |
 
 A module that is switched off reports `unavailable disabled=1`.

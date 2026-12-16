@@ -18,6 +18,8 @@ The hardware layer reads coarse Android facts for radio, sensors, location prese
 
 A fresh Android location fix is written beside the guest root for `/usr/libexec/idroid-location`. The daemon is adapted from iDroid's location client and asks Core Location to simulate the fix. The ad-hoc signature does not include `com.apple.locationd.simulation`, so `locationd` may refuse it. No coordinates are logged.
 
+Game Center's `gamed` and `gamepolicyd` are restored on demand, and the iPhone registry includes the upstream experimental camera nodes. Neither signs in to Apple nor claims a verified photo.
+
 ## Changes by the AIOS project, 14–15 December 2026
 
 Version 0.5 builds the firmware preparation tool from iDroid v0.8 with the two launchd files from [raccoonclub’s Apple Account contribution, merged by tiann](https://github.com/tiann/iDroid/pull/1627). AIOS adds its own on-demand speech and telephony profile, side-button input through iDroid’s HID channel, Android cellular data checks and synchronous QMUX interfaces. Thanks to [the OneiOS team](https://github.com/akshaynexus/OneiOS/blob/5af86cb168bba558d92092a32f4f5e7e459336e1/runtime/ikernel/src/baseband.rs) for the public IOKit interface descriptions and [libqmi contributors](https://github.com/linux-mobile-broadband/libqmi/tree/1.36.0/data) for the control and network service formats. These changes cannot establish Apple device identity or guarantee sign-in.
