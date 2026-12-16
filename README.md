@@ -6,7 +6,7 @@
 
 ## What it is
 
-**AIOS runs iOS user space locally on an ARM64 Android phone.** It builds on **[iDroid by tiann and contributors](https://github.com/tiann/iDroid)**, which provides the compatibility kernel (ikernel), firmware preparation, GPU integration and installer. Graphics depend on [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and [metal2vulkan](https://github.com/steelbrain/metal2vulkan). No second phone or remote streaming service is used.
+**AIOS runs iOS user space locally on an ARM64 Android phone.** It is a GPL-3.0-or-later fork of **[iDroid by tiann and contributors](https://github.com/tiann/iDroid)**. iDroid is not copied into this repository: the build fetches a pinned upstream commit and applies AIOS on top, so a later iDroid commit can be tried without replacing the fork. The pin, the update check, and the list of what AIOS adds are in [AIOS-vs-iDroid.md](AIOS-vs-iDroid.md). iDroid provides the compatibility kernel (ikernel), firmware preparation, GPU integration and installer. Graphics depend on [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and [metal2vulkan](https://github.com/steelbrain/metal2vulkan). No second phone or remote streaming service is used.
 
 AIOS adds its own setup and upgrade screens, a launcher, device controls, and **AIOS Link**, a native iOS app that connects the iOS guest to the Android host for files, clipboard, calls/texts handoff and network controls. On top of that it adds a **hardware-emulation layer** that passes real information from the Android phone into iOS where it honestly can, and says plainly where it can't.
 

@@ -138,7 +138,7 @@ void add_radio() {
             raise ValueError("Unexpected iDroid IOKit hook at " + key)
         text = text.replace(key, before + key)
     path.write_text(text, encoding="utf8", newline="\n")
-    location_sysctl(kernel_dir / "bsd_sysctl.cpp")
+    location_sysctl(path.parent / "bsd_sysctl.cpp")
 
 
 def location_sysctl(path: Path):
