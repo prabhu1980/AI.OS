@@ -27,3 +27,5 @@ While AIOS Link is active, the registry writes `AIOS-hardware.txt` into the gues
 | cloud | unavailable | iCloud and CloudKit sync are not performed. |
 
 A module that is switched off reports `unavailable disabled=1`.
+
+The Hardware screen can write `aios-lab.txt` beside the guest root. Airplane mode and signal bars then replace the host reading on the virtual line. Battery percent replaces the percent iOS reads from the battery link; temperature and current stay the phone's. A lab GPS fix is published through the same location file as a real fix, and the screen does not show the coordinates. Accelerometer, gyroscope and magnetometer samples are not replaced. Made by Purpledrops from heaven.

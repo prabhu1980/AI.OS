@@ -51,7 +51,7 @@ To build from source, see [BUILD.md](BUILD.md).
 - **Radio:** the phone's airplane mode, signal bars and call waiting are applied to a virtual line, so iOS can see a line state. There is still no carrier audio and no SIM identity.
 - **Battery:** the Android battery level, charging state and low-power mode are read.
 - **Display:** the Android brightness and Night Display state are read.
-- **Location:** a fresh location fix from the Android phone is delivered for the guest location daemon and handed to Core Location; it expires after two minutes. `locationd` may refuse it.
+- **Location:** a fresh location fix from the Android phone is delivered for the guest location daemon and handed to Core Location; it expires after two minutes. `locationd` may refuse it. The Hardware screen can also publish a lab fix, lab airplane mode, lab signal bars and a lab battery percent. Those replace the phone's values on the pipes that already exist. They are not a second simulated device.
 - **Sensors and camera:** whether the phone has each sensor and camera is reported; accelerometer, gyroscope and magnetometer samples already arrive through iDroid, and front/back camera frames use iDroid's capture. A guest photo is unverified.
 - Other subsystems (Wi-Fi, Bluetooth, NFC, haptics, audio) are reported honestly as present or unavailable. See [HAL.md](HAL.md) and [EMULATION.md](EMULATION.md).
 

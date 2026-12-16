@@ -70,7 +70,7 @@ def test():
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
                'MessagePreviewText','QmiVoice','QmiSms','QmiNas','QmiDms','QmiUim','QmiSession','SideButtonState','JobReport',
                'hal/HalModule','hal/HalReport','hal/HalConfig','hal/HostFacts','hal/HalModules','hal/HalRegistry',
-               'LocationFix']
+               'hal/LabOverride','LocationFix']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
@@ -107,7 +107,7 @@ def package():
     base = work/'base.apk'
     run(aapt,'compile','--dir',app/'res','-o',work/'res.zip')
     run(aapt,'link','-o',base,'-I',jar,'--manifest',app/'AndroidManifest.xml','--java',work/'gen',
-        '--version-code','9','--version-name','0.8.0-alpha',work/'res.zip')
+        '--version-code','10','--version-name','0.9.0-alpha',work/'res.zip')
     sources_file = work/'sources.txt'
     sources_file.write_text('\n'.join('"'+s.as_posix()+'"' for s in sorted(work.rglob('*.java'))),encoding='utf-8')
     run('javac','--release','8','-encoding','UTF-8','-Xlint:-options','-cp',jar,'-d',classes,'@'+str(sources_file))

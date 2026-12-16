@@ -50,7 +50,7 @@ public final class AndroidHost {
         facts.biometricHardware(biometric(packages));
         power(app, facts);
         display(app, facts);
-        return facts.build();
+        return LabOverride.read(app.getFilesDir().toPath().resolve("aios-lab.txt")).apply(facts.build());
     }
 
     private static boolean airplane(Context context) {

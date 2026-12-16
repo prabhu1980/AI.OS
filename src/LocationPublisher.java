@@ -8,6 +8,8 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.os.SystemClock;
 
+import dev.aios.mobile.hal.LabOverride;
+
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -30,6 +32,16 @@ public final class LocationPublisher {
         if (home == null) return;
         Path dest = home.resolve("aios-location.bin");
         if (Files.isSymbolicLink(dest)) return;
+        LabOverride lab = LabOverride.read(home.resolve("aios-lab.txt"));
+        if (lab.hasFix()) {
+            long now = SystemClock.elapsedRealtimeNanos();
+            byte[] packed = LocationFix.record(nextGeneration(), 0, lab.latitude(), lab.longitude(),
+                    Float.NaN, lab.accuracy(), -1f, -1f, -1f, now);
+            if (packed != null) {
+                write(home, dest, packed);
+                return;
+            }
+        }
         if (context == null || !permitted(context)) {
             Files.deleteIfExists(dest);
             return;
@@ -44,6 +56,10 @@ public final class LocationPublisher {
             Files.deleteIfExists(dest);
             return;
         }
+        write(home, dest, packed);
+    }
+
+    private static void write(Path home, Path dest, byte[] packed) throws IOException {
         Path temp = home.resolve(".aios-location.bin.new");
         if (Files.isSymbolicLink(temp)) return;
         Files.write(temp, packed);
