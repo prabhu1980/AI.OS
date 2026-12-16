@@ -1,6 +1,6 @@
 <p align="center"><img src="res/drawable-nodpi/aios.png" width="112" alt="AIOS mark"></p>
 <h1 align="center">AIOS</h1>
-<p align="center">An experimental iOS environment for ARM64 Android.<br>Made in India <img src="docs/india.png" width="24" height="16" alt="Indian flag"> with ❤️ by Purpledrops</p>
+<p align="center">An experimental iOS environment for ARM64 Android.<br>Made by Purpledrops from heaven</p>
 
 **AIOS runs iOS user space locally on an ARM64 Android phone.** The APK includes AIOS Link, a native iOS app for working with Android files, sharing text and checking connectivity from inside iOS. The runtime builds on [iDroid by tiann and contributors](CREDITS.md).
 
@@ -68,7 +68,7 @@ AIOS 0.2 included the older assistant. The 0.4 and 0.5 releases bundle only AIOS
 
 AIOS is an independent modification of [iDroid v0.8 by tiann and contributors](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). Their **ikernel** implements the kernel interfaces expected by ARM64 iOS user-space programs. Android owns the kernel, permissions, SIM and radios. AIOS adds its own UIKit client, a local exchange with Android, device controls and a launcher. No second phone or remote streaming service is used.
 
-The kernel adds virtual PCI interfaces to the existing private QMUX transport, including a data-path service so cellular CommCenter can open a channel, and a baseband marker so launchd loads that job. Only the guest’s CommCenter process can open the channels. The host answers device, SIM, registration and one simulated call. It can also report connected cellular data. None of this is a carrier call, and there is no call audio. Android data availability alone cannot register iOS for carrier SMS. See [what is simulated](EMULATION.md), [the test results](STATUS.md) and [the protocol implementation](INTEGRATION.md).
+The kernel adds virtual PCI interfaces to the existing private QMUX transport, including a data-path service so cellular CommCenter can open a channel, and a baseband marker so launchd loads that job. Only the guest’s CommCenter process can open the channels. The host answers device, SIM, registration and one simulated call. It can also report connected cellular data. None of this is a carrier call, and there is no call audio. A separate [hardware layer](HAL.md) samples the Android devices that exist and writes a short status file for the guest. It does not invent push, store receipts, Game Center sign-in, iCloud sync, a location fix, or a biometric match. See [what is simulated](EMULATION.md), [the test results](STATUS.md) and [the protocol implementation](INTEGRATION.md).
 
 The account service changes build on [raccoonclub’s upstream work](https://github.com/tiann/iDroid/pull/1627). AIOS also permits four phone and four speech services on demand. The guest still marks Apple’s Setup Assistant complete. The **Hold side** action uses the iOS hardware input path. It does not record speech or invoke an Android assistant.
 

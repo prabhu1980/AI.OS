@@ -2,7 +2,6 @@
 package dev.aios.mobile;
 
 import android.graphics.*;
-import android.text.SpannableString;
 import android.text.style.ReplacementSpan;
 import android.widget.TextView;
 
@@ -20,12 +19,8 @@ final class Signature extends ReplacementSpan {
         heart.cubicTo(23,13,15,19,12,21);
     }
     static void apply(TextView label) {
-        SpannableString s=new SpannableString("Made in India \ufffc with \ufffc by Purpledrops");
-        int i=s.toString().indexOf('\ufffc'), j=s.toString().lastIndexOf('\ufffc');
-        s.setSpan(new Signature(true),i,i+1,33);
-        s.setSpan(new Signature(false),j,j+1,33);
-        label.setText(s);
-        label.setContentDescription("Made in India with love by Purpledrops");
+        label.setText("Made by Purpledrops from heaven");
+        label.setContentDescription("Made by Purpledrops from heaven");
     }
     @Override public int getSize(Paint p,CharSequence t,int a,int b,Paint.FontMetricsInt fm) {
         return Math.round(p.getTextSize()*(flag?1.5f:1));

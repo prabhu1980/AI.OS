@@ -377,22 +377,11 @@ static BOOL shareable(NSString *text) {
 }
 - (void)updateCredits:(NSNotification *)notification {
     UIFont *font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    UIImage *flag = [UIImage imageWithData:[NSData dataWithBytes:indiaPNG length:sizeof indiaPNG]];
-    if (flag) {
-        NSTextAttachment *attachment = [NSTextAttachment new];
-        attachment.image = flag;
-        double height = font.pointSize;
-        attachment.bounds = (CGRect){{0, (font.capHeight - height) * .5}, {height * 1.5, height}};
-        NSMutableAttributedString *line = [[NSMutableAttributedString alloc] initWithString:@"Made in India\u00a0"];
-        [line appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
-        [line appendAttributedString:[[NSAttributedString alloc] initWithString:@" with\u00a0❤️ by\u00a0Purpledrops"]];
-        credits.attributedText = line;
-    } else {
-        credits.text = @"Made in India with ❤️ by Purpledrops";
-    }
+    (void)sizeof(indiaPNG);
+    credits.text = @"Made by Purpledrops from heaven";
     credits.font = font;
     credits.textAlignment = 1;
-    credits.accessibilityLabel = @"Made in India with love by Purpledrops";
+    credits.accessibilityLabel = @"Made by Purpledrops from heaven";
 }
 - (void)chooseNumber {
     if (!foreground || self.presentedViewController) return;

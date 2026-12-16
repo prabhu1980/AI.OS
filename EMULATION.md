@@ -1,6 +1,6 @@
 # What AIOS emulates
 
-Made in India by Purpledrops. This note is the boundary between a simulated answer and a real service. A passing response here means an iOS client can keep going. It does not mean a carrier, Apple, or a piece of silicon accepted anything.
+Made by Purpledrops from heaven. This note is the boundary between a simulated answer and a real service. A passing response here means an iOS client can keep going. It does not mean a carrier, Apple, or a piece of silicon accepted anything.
 
 The published [0.5.0-alpha APK](https://github.com/prabhu1980/AIOS/releases/tag/v0.5.0-alpha) does not contain these changes. They are in this source tree. No physical phone has booted them.
 
@@ -55,6 +55,10 @@ Leave Apple Account fields blank. iCloud, App Store downloads, iMessage and Find
 | Wi-Fi | The guest reports the current connection. Stock Settings switches do not control Android radios. |
 | Apple Watch | Companion jobs stay disabled. There is no guest Bluetooth controller to pair one. |
 | Apple Intelligence | The iPhone 14 profile is outside Apple's supported devices. A different label does not add the hardware. |
+
+## Hardware abstraction layer
+
+[HAL.md](HAL.md) is the registry. Each subsystem samples coarse Android facts, or reports that it cannot. The guest receives `AIOS-hardware.txt` while AIOS Link is active. That file does not replace Core Motion, Core Location, or LocalAuthentication. Those frameworks still use iDroid's drivers, or they stop where this note says they stop.
 
 ## Hard limits
 
