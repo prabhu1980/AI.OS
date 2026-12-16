@@ -22,6 +22,15 @@ public final class LocationFixTest {
         check(LocationFix.pack(1, 0, 0, 181, 0, 1, 0, 0, 0) == null);
         check(LocationFix.pack(1, 0, 0, 0, 0, 0, 0, 0, 0) == null);
         check(LocationFix.pack(1, 0, Double.NaN, 0, 0, 1, 0, 0, 0) == null);
+        byte[] stored = LocationFix.record(7, 1500L, 12.5, -77.25, Float.NaN, 8f, -1f, -1f, -1f, 5_000_000_000L);
+        check(stored != null && stored.length == 60);
+        ByteBuffer record = ByteBuffer.wrap(stored).order(ByteOrder.LITTLE_ENDIAN);
+        check(record.getLong(52) == 5_000_000_000L);
+        check(LocationFix.record(7, 1500L, 12.5, -77.25, 0, 8f, -1f, -1f, -1f, -1L) == null);
+        long boot = 5_000_000_000L;
+        check(LocationFix.ageAt(1500L, boot, boot + 30_000_000_000L) == 31_500L);
+        check(LocationFix.ageAt(1_000L, boot, boot + 180_000_000_000L) > LocationFix.MAX_AGE_MS);
+        check(LocationFix.ageAt(1_000L, boot, boot - 1) == Long.MAX_VALUE);
         System.out.println("LocationFixTest passed");
     }
 }

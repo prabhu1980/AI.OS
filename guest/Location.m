@@ -146,14 +146,12 @@ int main(void) {
         for (;;) {
             @autoreleasepool {
                 struct Value value;
+                memset(&value, 0, sizeof value);
                 errno = 0;
-                if (read_fix(&value)) {
-                    if (!sent && value.age_ms > kMaxFirstAgeMs) {
-                        if (!said_waiting) {
-                            NSLog(@"AIOS location: the host fix is too old");
-                            said_waiting = YES;
-                        }
-                    } else if (value.generation != sent) {
+                const BOOL have = read_fix(&value);
+                const BOOL fresh = have && value.age_ms >= 0 && value.age_ms <= kMaxFirstAgeMs;
+                if (fresh) {
+                    if (value.generation != sent) {
                         if (!sent) {
                             enable_once();
                             [simulation stopLocationSimulation];
@@ -166,8 +164,17 @@ int main(void) {
                         sent = value.generation;
                         said_waiting = NO;
                     }
+                } else if (sent && (!have ? errno == ENOENT : YES)) {
+                    [simulation stopLocationSimulation];
+                    [simulation clearSimulatedLocations];
+                    [simulation flush];
+                    sent = 0;
+                    if (!said_waiting) NSLog(@"AIOS location: host fix withdrawn");
+                    said_waiting = YES;
                 } else if (!sent && !said_waiting) {
-                    NSLog(errno == ENOENT ? @"AIOS location: no host fix yet" : @"AIOS location: cannot read the host fix");
+                    NSLog(errno == ENOENT || value.age_ms > kMaxFirstAgeMs
+                          ? @"AIOS location: no current host fix"
+                          : @"AIOS location: cannot read the host fix");
                     said_waiting = YES;
                 }
             }

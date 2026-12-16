@@ -132,6 +132,11 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         GuestClipboard.livePause();
         if (focus.isAlive()) focus.removeOnWindowFocusChangeListener(this);
         worker.removeCallbacksAndMessages(null);
+        try {
+            LocationPublisher.clear(home);
+        } catch (java.io.IOException unavailable) {
+            // The next open replaces or deletes the same file.
+        }
         worker.post(() -> {
             if (appsWatch != null) appsWatch.stopWatching();
             if (docsWatch != null) docsWatch.stopWatching();
@@ -142,10 +147,20 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
     private final Runnable heartbeat = this::network;
     private void network() {
         worker.removeCallbacks(heartbeat);
-        if (closed || documents == null) return;
+        if (closed || documents == null) {
+            try {
+                LocationPublisher.clear(home);
+            } catch (IOException unavailable) {
+                return;
+            }
+            return;
+        }
         try {
             boolean active = GuestMailbox.ready(home, documents);
-            if (!active) return;
+            if (!active) {
+                LocationPublisher.clear(home);
+                return;
+            }
             GuestMailbox.connection(home, documents, Connections.summary(panel));
             String hardware = dev.aios.mobile.hal.AndroidHost.snapshot(panel.getApplicationContext());
             if (!hardware.isEmpty()) GuestMailbox.hardware(home, documents, hardware);

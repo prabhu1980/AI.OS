@@ -4,8 +4,10 @@ package dev.aios.mobile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** 52-byte host fix for net.aios.location. No coordinates are logged. */
+/** Host fix for net.aios.location. The daemon sees 52 bytes. The file also stores the boot time of the write. No coordinates are logged. */
 public final class LocationFix {
+    public static final long MAX_AGE_MS = 120_000L;
+
     private LocationFix() {}
 
     public static byte[] pack(int generation, long ageMs, double latitude, double longitude,
@@ -26,6 +28,28 @@ public final class LocationFix {
         out.putFloat(speed);
         out.putFloat(course);
         return out.array();
+    }
+
+    /** The 52-byte fix plus the host boot time, in nanoseconds, when it was written. */
+    public static byte[] record(int generation, long ageMs, double latitude, double longitude,
+            float altitude, float horizontal, float vertical, float speed, float course, long publishedBootNs) {
+        byte[] fix = pack(generation, ageMs, latitude, longitude, altitude, horizontal, vertical, speed, course);
+        if (fix == null || publishedBootNs < 0) return null;
+        ByteBuffer out = ByteBuffer.allocate(60).order(ByteOrder.LITTLE_ENDIAN);
+        out.put(fix);
+        out.putLong(publishedBootNs);
+        return out.array();
+    }
+
+    /**
+     * Age of a stored fix at {@code nowBootNs}. A backwards boot clock, or an age that no longer
+     * fits, returns {@link Long#MAX_VALUE} so the fix is not served.
+     */
+    public static long ageAt(long ageAtPublishMs, long publishedBootNs, long nowBootNs) {
+        if (ageAtPublishMs < 0 || publishedBootNs < 0 || nowBootNs < publishedBootNs) return Long.MAX_VALUE;
+        long elapsedMs = (nowBootNs - publishedBootNs) / 1_000_000L;
+        if (elapsedMs > Long.MAX_VALUE - ageAtPublishMs) return Long.MAX_VALUE;
+        return ageAtPublishMs + elapsedMs;
     }
 
     private static boolean finite(double value) {

@@ -17,10 +17,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Writes the newest Android fix beside the guest root for /usr/libexec/idroid-location.
- * A missing permission or a fix older than two minutes removes the file. Coordinates are not logged.
+ * The file records the boot time of the write so a later read can add the time it sat on disk.
+ * A missing permission, a fix older than two minutes, or {@link #clear} removes the file.
+ * Coordinates are not logged.
  */
 public final class LocationPublisher {
-    private static final long MAX_AGE_MS = 120_000L;
     private static final AtomicInteger GENERATION = new AtomicInteger(1);
 
     private LocationPublisher() {}
@@ -34,10 +35,11 @@ public final class LocationPublisher {
             return;
         }
         Location fix = newest(context.getSystemService(LocationManager.class));
-        long age = fix == null ? Long.MAX_VALUE : age(fix);
-        byte[] packed = fix == null || age > MAX_AGE_MS ? null : LocationFix.pack(nextGeneration(), age,
+        long now = SystemClock.elapsedRealtimeNanos();
+        long age = fix == null ? Long.MAX_VALUE : age(fix, now);
+        byte[] packed = fix == null || age > LocationFix.MAX_AGE_MS ? null : LocationFix.record(nextGeneration(), age,
                 fix.getLatitude(), fix.getLongitude(), altitude(fix), fix.getAccuracy(),
-                vertical(fix), speed(fix), course(fix));
+                vertical(fix), speed(fix), course(fix), now);
         if (packed == null) {
             Files.deleteIfExists(dest);
             return;
@@ -50,6 +52,14 @@ public final class LocationPublisher {
         } catch (AtomicMoveNotSupportedException unsupported) {
             Files.move(temp, dest, StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    public static void clear(Path home) throws IOException {
+        if (home == null) return;
+        Path dest = home.resolve("aios-location.bin");
+        if (!Files.isSymbolicLink(dest)) Files.deleteIfExists(dest);
+        Path temp = home.resolve(".aios-location.bin.new");
+        if (!Files.isSymbolicLink(temp)) Files.deleteIfExists(temp);
     }
 
     private static boolean permitted(Context context) {
@@ -75,8 +85,7 @@ public final class LocationPublisher {
         return best;
     }
 
-    private static long age(Location fix) {
-        long now = SystemClock.elapsedRealtimeNanos();
+    private static long age(Location fix, long now) {
         long then = fix.getElapsedRealtimeNanos();
         return then > now ? 0 : (now - then) / 1_000_000L;
     }
