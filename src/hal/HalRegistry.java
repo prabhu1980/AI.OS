@@ -9,6 +9,11 @@ import java.util.List;
 public final class HalRegistry {
     private HalRegistry() {}
 
+    /** Android signal bars as a dBm bucket. Unknown bars use the virtual-line fallback. */
+    public static int rssiDbm(int bars) {
+        return HalModules.rssiDbm(bars);
+    }
+
     public static List<HalReport> sample(HostFacts facts, HalConfig config) {
         if (facts == null || config == null) throw new IllegalArgumentException();
         List<HalReport> reports = new ArrayList<HalReport>();

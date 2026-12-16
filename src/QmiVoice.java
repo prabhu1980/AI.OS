@@ -21,7 +21,7 @@ final class QmiVoice {
     static final int ALL_STATUS = 0x002e, GET_ALL = 0x002f;
     // libqmi QmiVoiceCallState. Conversation means the simulated state machine
     // advanced. It does not mean a speech path exists.
-    static final int ORIGINATING = 1, INCOMING = 2, CONVERSATION = 3, ALERTING = 5, FINISHED = 9;
+    static final int ORIGINATING = 1, INCOMING = 2, CONVERSATION = 3, ALERTING = 5, WAITING = 7, FINISHED = 9;
     private static final int HEADER = 13;
     private static final int NUMBER_START = HEADER + 3;
     private static final Pattern NUMBER = Pattern.compile("\\+?[0-9]{10,15}");
@@ -74,29 +74,48 @@ final class QmiVoice {
 
     /** All Call Status indication. No remote-party TLV, so the dialed number is not echoed. */
     static byte[] indication(int client, int id, int state) {
+        return indication(client, id, state, 0, 0);
+    }
+
+    /** One or two calls. The second is call waiting. There is still no audio bearer. */
+    static byte[] indication(int client, int id, int state, int other, int otherState) {
         if (client < 1 || client > 254 || id < 1 || id > 254) return null;
-        byte[] frame = new byte[24];
+        boolean pair = other > 0 && other < 255;
+        int body = pair ? 15 : 8;
+        byte[] frame = new byte[16 + body];
         frame[0] = 1;
-        frame[1] = 23;
+        frame[1] = (byte) (frame.length - 1);
         frame[3] = (byte) 0x80;
         frame[4] = VOICE;
         frame[5] = (byte) client;
         frame[6] = 4;
         frame[9] = (byte) ALL_STATUS;
-        frame[11] = 11;
+        frame[11] = (byte) (3 + body);
         frame[13] = 1;
-        frame[14] = 8;
-        frame[16] = 1;
+        frame[14] = (byte) body;
+        frame[16] = (byte) (pair ? 2 : 1);
         frame[17] = (byte) id;
         frame[18] = (byte) state;
         frame[20] = 1; // mobile originated
         frame[21] = 2; // GSM mode label. There is no radio bearer behind it.
+        if (pair) {
+            frame[24] = (byte) other;
+            frame[25] = (byte) otherState;
+            frame[27] = 1;
+            frame[28] = 2;
+        }
         return frame;
     }
 
     static byte[] describe(int id, int state) {
+        return describe(id, state, 0, 0);
+    }
+
+    static byte[] describe(int id, int state, int other, int otherState) {
         if (id == 0) return new byte[] {0};
-        return new byte[] {1, (byte) id, (byte) state, 0, 1, 2, 0, 0};
+        if (other == 0) return new byte[] {1, (byte) id, (byte) state, 0, 1, 2, 0, 0};
+        return new byte[] {2, (byte) id, (byte) state, 0, 1, 2, 0, 0,
+                (byte) other, (byte) otherState, 0, 1, 2, 0, 0};
     }
 
     static String number(byte[] qmux) {

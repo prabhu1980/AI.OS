@@ -149,12 +149,18 @@ public final class QmiSessionTest {
         status(session.receive(with(DIAL, 27, '3')), 14); // same transaction, different recipient
         status(session.receive(with(with(DIAL, 7, 5), 17, '*')), 14);
         status(session.receive(with(DIAL, 7, 5)), 14); // invalid request consumed its transaction
-        status(session.receive(with(DIAL, 8, 0x93)), 14); // second call while one is up
-        check(requests.isEmpty() && session.takeIndications().length == 0);
+        byte[] waiting = session.receive(with(DIAL, 8, 0x93)); // second call waits
+        check(waiting[23] == 2 && requests.isEmpty());
+        byte[][] held = session.takeIndications();
+        check(held.length == 1 && held[0][18] == 3 && held[0][25] == 7);
         byte[] end = hex("01 1000 00 09 01 00 0100 2100 0400 01 0100 01");
         status(session.receive(end), 0);
         byte[][] ended = session.takeIndications();
-        check(ended.length == 1 && ended[0][18] == 9);
+        check(ended.length == 2 && ended[0][18] == 9 && ended[1][18] == 3);
+        byte[] endWaiting = hex("01 1000 00 09 01 00 0200 2100 0400 01 0100 02");
+        status(session.receive(endWaiting), 0);
+        byte[][] endedSecond = session.takeIndications();
+        check(endedSecond.length == 1 && endedSecond[0][18] == 9);
         byte[] info = hex("01 0c00 00 09 01 00 0200 2f00 0000");
         byte[] empty = session.receive(info);
         check(empty[empty.length - 1] == 0);
