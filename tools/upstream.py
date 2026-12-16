@@ -1,94 +1,111 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check a tiann/iDroid commit against the lines AIOS patches.
+"""Apply the AIOS overlays to a tiann/iDroid commit in a temporary directory.
 
-AIOS does not vendor iDroid. The build fetches the pinned commit into
-build/cache/upstream and applies this repository's overlays there. This
-script is how a newer upstream commit is tried before the pin moves:
-it counts the anchor strings. It does not copy upstream into the AIOS tree
-and it does not change the pin.
+AIOS does not vendor iDroid. The build fetches the pinned commits into
+build/cache/upstream and patches a private copy. This script does that patch
+on a throwaway tree so a newer commit can be tried before the pin moves.
+A failure is an overlay hook the commit no longer contains. The pin is not changed.
 """
 from pathlib import Path
+import io
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
 UPSTREAM = "https://github.com/tiann/iDroid.git"
-# iDroid v0.8. launchd.go and launchd_test.go are taken from the later jobs merge.
+# iDroid v0.8. launchd.go and launchd_test.go come from the later jobs merge.
 BASE = "5513f0fb126205b2e983ee9810548dd8be78907d"
 JOBS = "03b47fa93074ccf5f3d329d1106899e22150f652"
 CACHE = ROOT / "build/cache/upstream"
-
-# (which pin, path inside that commit, exact text that must occur once)
-ANCHORS = (
-    ("base", "app/src/dev/idroid/panel/Device.java", "new Device[] {PHONE, PAD, MAC, WATCH}"),
-    ("base", "app/src/dev/idroid/panel/BatteryLink.java",
-     "int percent = Math.max(0, Math.min(100, level * 100 / scale));"),
-    ("base", "kernel/bsd_sysctl.cpp",
-     '{"kern.hv_vmm_present", {0}, [] { return i32(identity::ios() && strcmp(g_exe_path, "/usr/sbin/bluetoothd") == 0); }},'),
-    ("base", "kernel/bsd.cpp", '#include "torch.h"'),
-    ("base", "kernel/iokit.cpp", "ILOG(kLoad, \"IOKit registry: %zu nodes\""),
-    ("base", "tools/fwprep/registry.go", "reg = buildRegistry(dt, false)"),
-    ("base", "tools/fwprep/registry.go", 'drop(tree, "baseband")'),
-    ("jobs", "tools/fwprep/launchd.go", '\t"com.apple.gamed",\n'),
-    ("jobs", "tools/fwprep/launchd.go", '\t"com.apple.gamepolicyd",\n'),
-    ("jobs", "tools/fwprep/launchd.go", 'const launchdPruneVersion = "p1-2-v17\\n"'),
-    ("jobs", "tools/fwprep/launchd_test.go", "onDemand := []string{\n"),
-)
+JOB_FILES = ("launchd.go", "launchd_test.go")
 
 
 def pins():
-    return {"base": BASE, "jobs": JOBS}
+    return BASE, JOBS
 
 
-def problems(blobs, anchors=ANCHORS):
-    """blobs maps (pin name, path) to file text, or None when the file is absent."""
-    found = []
-    for pin, path, needle in anchors:
-        text = blobs.get((pin, path))
-        if text is None:
-            found.append(f"missing {pin}:{path}")
-            continue
-        count = text.count(needle)
-        if count != 1:
-            found.append(f"{pin}:{path} contains {needle!r} {count} times")
-    return found
-
-
-def self_test():
-    blobs = {}
-    for pin, path, needle in ANCHORS:
-        blobs[(pin, path)] = blobs.get((pin, path), "before\n") + needle + "\nafter\n"
-    if problems(blobs):
-        raise SystemExit("self-test failed on a complete tree: " + "; ".join(problems(blobs)))
-    broken = dict(blobs)
-    pin, path, needle = ANCHORS[0]
-    broken[(pin, path)] = "no anchor here"
-    if len(problems(broken)) != 1:
-        raise SystemExit("self-test failed to see a missing anchor")
-    print(f"upstream self-test passed ({len(ANCHORS)} anchors)")
+def ensure_commit(sha):
+    """Fetch one commit into the cache. A missing object is not an incompatible file."""
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    if not (CACHE / ".git").is_dir():
+        subprocess.check_call(["git", "init", "-q", CACHE])
+    probe = subprocess.call(
+        ["git", "--no-replace-objects", "-C", CACHE, "cat-file", "-e", sha + "^{commit}"],
+        stderr=subprocess.DEVNULL)
+    if probe != 0:
+        subprocess.check_call(
+            ["git", "-C", CACHE, "fetch", "--no-tags", "--depth=1", UPSTREAM, sha])
 
 
 def _git(*args):
     return subprocess.check_output(["git", "--no-replace-objects", "-C", CACHE, *args])
 
 
-def check_pins():
-    if not (CACHE / ".git").is_dir():
-        raise FileNotFoundError("No upstream cache. Run python tools/build.py --prepare")
-    blobs = {}
-    for pin, path, _needle in ANCHORS:
-        rev = pins()[pin]
+def _has(sha, path):
+    return subprocess.call(
+        ["git", "--no-replace-objects", "-C", CACHE, "cat-file", "-e", f"{sha}:{path}"],
+        stderr=subprocess.DEVNULL) == 0
+
+
+def extract(dest, base, jobs):
+    """Place the base tree in dest and the jobs commit's launchd files over it."""
+    data = _git("archive", "--format=tar", base, "app", "kernel", "tools/fwprep")
+    with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+        for member in archive:
+            if not member.isfile() or ".." in Path(member.name).parts:
+                continue
+            target = dest / member.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.extractfile(member).read())
+    fw = dest / "tools/fwprep"
+    for name in JOB_FILES:
+        blob = _git("show", f"{jobs}:tools/fwprep/{name}")
+        (fw / name).write_bytes(blob)
+
+
+def apply_all(root):
+    """Run every build-time overlay. The first missing hook raises ValueError."""
+    from overlay import overlay
+    from kernel_overlay import apply as kernel_apply
+    from services import apply as service_apply
+    kernel_apply(root / "kernel")
+    service_apply(root / "tools/fwprep")
+    overlay(root / "app")
+
+
+def dry_run(base, jobs):
+    ensure_commit(base)
+    if jobs != base:
+        ensure_commit(jobs)
+    with tempfile.TemporaryDirectory(prefix="aios-upstream-") as tmp:
+        root = Path(tmp)
+        extract(root, base, jobs)
         try:
-            blobs[(pin, path)] = _git("show", f"{rev}:{path}").decode("utf-8")
-        except subprocess.CalledProcessError:
-            blobs[(pin, path)] = None
-    return problems(blobs)
+            apply_all(root)
+        except Exception as failure:
+            return [f"{type(failure).__name__}: {failure}"]
+    return []
 
 
-def fetch_commit(sha):
-    if not (CACHE / ".git").is_dir():
-        subprocess.check_call(["git", "init", "-q", CACHE])
-    subprocess.check_call(["git", "-C", CACHE, "fetch", "--no-tags", "--depth=1", UPSTREAM, sha])
+def self_test():
+    if pins() != (BASE, JOBS):
+        raise SystemExit("self-test lost a pin")
+    with tempfile.TemporaryDirectory(prefix="aios-upstream-empty-") as tmp:
+        root = Path(tmp)
+        (root / "app").mkdir()
+        (root / "kernel").mkdir()
+        (root / "tools/fwprep").mkdir(parents=True)
+        try:
+            apply_all(root)
+        except (ValueError, FileNotFoundError, OSError) as failure:
+            if not str(failure):
+                raise SystemExit("self-test swallowed the overlay error")
+        else:
+            raise SystemExit("self-test accepted an empty tree")
+    print("upstream self-test passed (empty tree is rejected; --check applies the real overlays)")
 
 
 def main(argv):
@@ -98,28 +115,23 @@ def main(argv):
     print(f"upstream {UPSTREAM}")
     print(f"base {BASE}")
     print(f"jobs {JOBS}")
-    print(f"anchors {len(ANCHORS)}")
     if "--against" in argv:
         sha = argv[argv.index("--against") + 1]
-        fetch_commit(sha)
-        blobs = {}
-        for _pin, path, _needle in ANCHORS:
-            try:
-                blobs[("base", path)] = _git("show", f"{sha}:{path}").decode("utf-8")
-                blobs[("jobs", path)] = blobs[("base", path)]
-            except subprocess.CalledProcessError:
-                blobs[("base", path)] = None
-                blobs[("jobs", path)] = None
-        found = problems(blobs)
+        ensure_commit(sha)
+        jobs = sha if _has(sha, "tools/fwprep/launchd.go") else JOBS
+        if jobs != sha:
+            print(f"jobs stay at {JOBS}; {sha} has no launchd.go")
+        found = dry_run(sha, jobs)
     elif "--check" in argv:
-        found = check_pins()
+        found = dry_run(BASE, JOBS)
     else:
         print("Run with --self-test, --check, or --against <commit>.")
+        print("--check fetches both pins if the cache does not have them, then applies every overlay.")
         return 0
     if found:
         print("\n".join(found))
         return 1
-    print("anchors matched")
+    print("overlays applied")
     return 0
 
 

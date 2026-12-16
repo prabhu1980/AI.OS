@@ -17,12 +17,12 @@ Corresponding source for an AIOS build is this repository plus that public upstr
 
 ## Taking a newer iDroid commit
 
-1. `python tools/upstream.py --against <commit>` fetches that commit into the local cache and counts the anchor strings the overlays search for. It does not move the pin.
-2. Each anchor must occur once. A count of zero means iDroid changed that line and the matching overlay has to be rewritten before the pin can move. A count above one means the patch would hit the wrong place.
-3. `python tools/upstream.py --check` runs the same count against the pins this tree already builds, after `python tools/build.py --prepare` has filled the cache.
-4. Only then change the pin constants in `tools/build.py`, `tools/firmware.py` and `tools/kernel.py`, and review the overlay diff.
+1. `python tools/upstream.py --against <commit>` fetches that commit and applies every AIOS overlay in a temporary directory: the app overlay (including the side button), the kernel overlay, and the firmware overlay. It does not move the pin.
+2. The firmware overlay's launchd files come from that commit when it contains them, and otherwise stay on the jobs pin below. A `ValueError` names the hook the commit no longer matches. The overlay has to be rewritten before the pin can move.
+3. `python tools/upstream.py --check` does the same for the two pins this tree already builds. It fetches either pin the cache does not have. `python tools/build.py --prepare` alone does not fetch the jobs pin; `--check` does.
+4. Only then change the pin constants in `tools/build.py`, `tools/firmware.py` and `tools/kernel.py`, and review the result.
 
-`python tools/upstream.py --self-test` checks the counter without a network and without the cache.
+`python tools/upstream.py --self-test` checks that an empty tree is rejected, without a network and without the cache.
 
 ## What stock iDroid v0.8 already does
 
