@@ -132,7 +132,11 @@ final class QmiSession {
         }
         // Telephony Binder calls must not block foreground or disconnect checks.
         QmiNas.State state = QmiNas.State.UNKNOWN;
-        if (command == QmiNas.GET_SERVING_SYSTEM && data.length == SERVICE_HEADER && probe != null) {
+        boolean serving = command == QmiNas.GET_SERVING_SYSTEM && data.length == SERVICE_HEADER;
+        boolean signal = command == QmiNas.GET_SIGNAL && (data.length == SERVICE_HEADER
+                || (data.length == SERVICE_HEADER + 5 && data[SERVICE_HEADER] == 0x10
+                && (data[SERVICE_HEADER + 1] & 255) == 2 && data[SERVICE_HEADER + 2] == 0));
+        if ((serving || signal) && probe != null) {
             try { state = probe.get(); }
             catch (RuntimeException unavailable) { /* A SIM or access may have changed. */ }
         }
@@ -320,6 +324,14 @@ final class QmiSession {
         return result(data, INVALID_COMMAND);
     }
 
+    /** An id that is not already the active or waiting call. Zero when none remain. */
+    private int freshCallId() {
+        for (int id = 1; id < 255; id++) {
+            if (id != callId && id != waitId) return id;
+        }
+        return 0;
+    }
+
     private byte[] dial(byte[] data, int transaction) {
         byte[] failure = QmiVoice.reject(data, CALL_FAILED);
         if (failure == null) return null;
@@ -336,7 +348,8 @@ final class QmiSession {
         if (QmiVoice.number(data) == null || (callId != 0 && waitId != 0)) return failure;
         int hash = Arrays.hashCode(data);
         if (callId == 0) {
-            callId = 1;
+            callId = freshCallId();
+            if (callId == 0) return failure;
             callTx = transaction;
             callHash = hash;
             callState = QmiVoice.CONVERSATION;
@@ -345,7 +358,8 @@ final class QmiSession {
             queue(QmiVoice.indication(voice, callId, QmiVoice.CONVERSATION));
             return QmiVoice.started(data, callId);
         }
-        waitId = 2;
+        waitId = freshCallId();
+        if (waitId == 0) return failure;
         waitTx = transaction;
         waitHash = hash;
         queue(QmiVoice.indication(voice, callId, callState, waitId, QmiVoice.WAITING));
