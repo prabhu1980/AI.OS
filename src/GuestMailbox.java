@@ -228,6 +228,16 @@ final class GuestMailbox {
         publish(home, docs, "AIOS-network.txt", summary);
     }
 
+    /** Hardware snapshot from the HAL. No coordinates or identifiers. */
+    static void hardware(Path home, Path docs, String snapshot) throws IOException {
+        if (snapshot == null || !snapshot.startsWith("hal 1\n")
+                || snapshot.getBytes(StandardCharsets.UTF_8).length > 1024
+                || snapshot.split("\n", -1).length > 22 || snapshot.indexOf('\0') >= 0)
+            throw new IOException();
+        checkDocuments(home, docs);
+        publish(home, docs, "AIOS-hardware.txt", snapshot);
+    }
+
     static void library(Path home, Path docs, String text) throws IOException {
         if (text == null || text.getBytes(StandardCharsets.UTF_8).length > 8192
                 || text.split("\n",-1).length > 13) throw new IOException();

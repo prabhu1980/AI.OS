@@ -1,6 +1,6 @@
 # AIOS credits and provenance
 
-**Made in India <img src="docs/india.png" width="24" height="16" alt="Indian flag"> with ❤️ by Purpledrops**
+**Made by Purpledrops from heaven**
 
 **The native runtime is the work of [tiann and the iDroid contributors](https://github.com/tiann/iDroid/graphs/contributors).** AIOS is an independent modified build based on [iDroid v0.8](https://github.com/tiann/iDroid/tree/5513f0fb126205b2e983ee9810548dd8be78907d). The original team built ikernel, the iOS compatibility work, firmware preparation, installation, Android panel, display, input, sensors, camera, audio, networking, clipboard transport and many other components. They did not develop or endorse AIOS.
 
@@ -13,6 +13,8 @@ Copyright © 2026 the iDroid authors. Their [commit history](https://github.com/
 ## Changes by the AIOS project, 14–16 December 2026
 
 The virtual line keeps a baseband marker so cellular CommCenter can load, adds `AppleIPAppender` beside the QMUX interfaces, and answers DMS, UIM, NAS and Voice with a simulated call. The null IMEI, the test network and the call state are labeled as simulated. No ADI provisioning or Secure Enclave attestation is invented. Apple Account sign-in still stops on those missing proofs.
+
+The hardware layer reads coarse Android facts for radio, sensors, location presence, camera, audio devices, Wi-Fi, Bluetooth, NFC, vibration, biometrics, battery, and display. It does not invent an APNs token, a StoreKit receipt, Game Center sign-in, iCloud sync, a Core Location fix, or a Secure Enclave match. Made by Purpledrops from heaven.
 
 ## Changes by the AIOS project, 14–15 December 2026
 
