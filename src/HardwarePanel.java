@@ -105,9 +105,9 @@ final class HardwarePanel {
         }
         add(panel, tabBar, 0);
 
-        labPage = page();
-        sensorsPage = page();
-        feedPage = page();
+        labPage = pageView();
+        sensorsPage = pageView();
+        feedPage = pageView();
 
         LinearLayout strip = chips();
         modeChip = chip(strip);
@@ -657,7 +657,7 @@ final class HardwarePanel {
         parent.addView(child, params);
     }
 
-    private LinearLayout page() {
+    private LinearLayout pageView() {
         LinearLayout group = new LinearLayout(activity);
         group.setOrientation(LinearLayout.VERTICAL);
         add(panel, group, 10);
