@@ -36,7 +36,7 @@ public final class AndroidHost {
         facts.airplane(airplane(app));
         facts.signalBars(signalBars(app));
         facts.packetData(false);
-        facts.rat("unknown");
+        facts.rat(radioTechnology(app));
         sensors(app, facts);
         facts.locationFresh(freshFix(app));
         PackageManager packages = app.getPackageManager();
@@ -79,6 +79,43 @@ public final class AndroidHost {
             return level >= 0 && level <= 4 ? level : -1;
         } catch (RuntimeException unavailable) {
             return -1;
+        }
+    }
+
+    /** Coarse radio family only. Carrier names are not copied. */
+    private static String radioTechnology(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT < 24) return "unknown";
+            boolean phone = context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean basic = Build.VERSION.SDK_INT >= 33
+                    && context.checkSelfPermission("android.permission.READ_BASIC_PHONE_STATE")
+                    == PackageManager.PERMISSION_GRANTED;
+            if (!phone && !basic) return "unknown";
+            android.telephony.TelephonyManager telephony =
+                    context.getSystemService(android.telephony.TelephonyManager.class);
+            if (telephony == null) return "unknown";
+            int type = Build.VERSION.SDK_INT >= 30 ? telephony.getDataNetworkType() : telephony.getNetworkType();
+            switch (type) {
+                case android.telephony.TelephonyManager.NETWORK_TYPE_NR: return "nr";
+                case android.telephony.TelephonyManager.NETWORK_TYPE_LTE: return "lte";
+                case android.telephony.TelephonyManager.NETWORK_TYPE_UMTS:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_HSPA:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP:
+                    return "umts";
+                case android.telephony.TelephonyManager.NETWORK_TYPE_GPRS:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_EDGE:
+                case android.telephony.TelephonyManager.NETWORK_TYPE_GSM:
+                    return "gsm";
+                case android.telephony.TelephonyManager.NETWORK_TYPE_UNKNOWN:
+                    return "none";
+                default:
+                    return "unknown";
+            }
+        } catch (RuntimeException unavailable) {
+            return "unknown";
         }
     }
 

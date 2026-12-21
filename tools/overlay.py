@@ -203,12 +203,14 @@ def overlay(app):
         if (panel != null) {
             RadioLink.resume(this);
             GuestRequests.resume(this);
+            LabPipes.linkOpen(this, true);
             MessagePreviews.resume(this);
             FolderSync.resume(this);
         }''')
     for hook in ('onPause','onDestroy'):
         change('MainActivity',f'protected void {hook}() {{',f'''protected void {hook}() {{
         GuestRequests.pause(this);
+        LabPipes.linkOpen(this, false);
         RadioLink.pause(this);
         MessagePreviews.pause(this);
         SimCall.pause(this);
@@ -263,6 +265,20 @@ def overlay(app):
         Integer labBattery = dev.aios.mobile.hal.LabOverride.read(
                 new java.io.File(app.getFilesDir(), "aios-lab.txt").toPath()).batteryPercent();
         if (labBattery != null) percent = labBattery;''')
+    change('BatteryLink','int plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);',
+           '''int plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        String labCharge = dev.aios.mobile.hal.LabOverride.read(
+                new java.io.File(app.getFilesDir(), "aios-lab.txt").toPath()).charge();
+        if ("charging".equals(labCharge)) {
+            status = BatteryManager.BATTERY_STATUS_CHARGING;
+            plugged = BatteryManager.BATTERY_PLUGGED_AC;
+        } else if ("unplugged".equals(labCharge)) {
+            status = BatteryManager.BATTERY_STATUS_DISCHARGING;
+            plugged = 0;
+        } else if ("full".equals(labCharge)) {
+            status = BatteryManager.BATTERY_STATUS_FULL;
+            plugged = BatteryManager.BATTERY_PLUGGED_AC;
+        }''')
     change('BatteryLink','''    static synchronized void start(Context c) {
         if (instance == null) instance = new BatteryLink(c.getApplicationContext());
         instance.begin();
@@ -275,6 +291,10 @@ def overlay(app):
     /** Re-send the last battery report so a lab percent reaches iOS without waiting for a new broadcast. */
     static synchronized void refreshLab() {
         if (instance != null && instance.lastIntent != null) instance.publish(instance.lastIntent);
+    }
+
+    static synchronized boolean running() {
+        return instance != null && instance.started;
     }''')
     change('MainActivity','new AudioLink();','new AudioLink(getApplicationContext());')
     change('AudioLink','private volatile boolean running = true;', '''private final android.content.Context app;

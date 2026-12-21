@@ -125,12 +125,32 @@ final class QmiNas {
 
     /** Airplane mode drops the virtual line. Signal bars, when known, replace the fixed fallback. */
     static State line(State host, boolean airplane, int bars) {
+        return line(host, airplane, bars, null);
+    }
+
+    /**
+     * A lab radio technology replaces the host snapshot. Airplane mode still wins.
+     * {@code none} is out of service. This is not a carrier reading.
+     */
+    static State line(State host, boolean airplane, int bars, String labRat) {
         int rssi = dev.aios.mobile.hal.HalRegistry.rssiDbm(bars);
         if (airplane) return new State(Registration.RADIO_OFF, Attach.UNKNOWN, Attach.UNKNOWN, Rat.UNKNOWN, rssi);
+        if ("none".equals(labRat))
+            return new State(Registration.OUT_OF_SERVICE, Attach.UNKNOWN, Attach.UNKNOWN, Rat.UNKNOWN, rssi);
+        Rat forced = labTechnology(labRat);
+        if (forced != Rat.UNKNOWN)
+            return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.ATTACHED, forced, rssi);
         if (host != null && host.registration == Registration.IN_SERVICE
                 && host.packet == Attach.ATTACHED && host.rat != Rat.UNKNOWN)
             return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.ATTACHED, host.rat, rssi);
         return new State(Registration.IN_SERVICE, Attach.ATTACHED, Attach.DETACHED, Rat.LTE, rssi);
+    }
+
+    private static Rat labTechnology(String labRat) {
+        if ("nr".equals(labRat)) return Rat.NR5G;
+        if ("lte".equals(labRat)) return Rat.LTE;
+        if ("umts".equals(labRat)) return Rat.UMTS;
+        return Rat.UNKNOWN;
     }
 
     private static byte[] signal(byte[] request) {

@@ -81,6 +81,16 @@ final class GuestRequests implements ViewTreeObserver.OnWindowFocusChangeListene
         if (current != null) current.checkClipboard();
     }
 
+    static boolean connected() {
+        return lastContact > 0 && android.os.SystemClock.elapsedRealtime() - lastContact < 45000;
+    }
+
+    /** Re-write the location file and hardware board after a lab change. */
+    static void republish() {
+        GuestRequests session = current;
+        if (session != null) session.worker.post(session::network);
+    }
+
     static void homeReady() {
         GuestRequests session = current;
         if (session != null) session.worker.post(() -> {

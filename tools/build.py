@@ -70,7 +70,7 @@ def test():
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
                'MessagePreviewText','QmiVoice','QmiSms','QmiNas','QmiDms','QmiUim','QmiSession','SideButtonState','JobReport',
                'hal/HalModule','hal/HalReport','hal/HalConfig','hal/HostFacts','hal/HalModules','hal/HalRegistry',
-               'hal/LabOverride','LocationFix']
+               'hal/LabOverride','LocationFix','LabWalk','LabFeed']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)

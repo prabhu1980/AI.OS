@@ -43,6 +43,7 @@ These are upstream. AIOS does not claim them as its own work.
 | Virtual baseband | Cellular CommCenter can open QMUX. Airplane mode, signal bars and one waiting call are applied. A dial returns a call id | No carrier, no SIM identity, no call audio, no live baseband |
 | Hardware status file | While Link is open, the guest gets a short reading of what Android hardware is present | The file is not the framework that owns the feature |
 | Location delivery | A fresh Android fix is written for `/usr/libexec/idroid-location`, which asks Core Location to simulate it | `locationd` may refuse the ad-hoc client. Apple's location servers are not contacted |
+| Lab panel | One-tap scenarios, charging and network overrides, public city GPS, a simulated walk, and a live feed of pipe health and lab actions | Lab values stay on the existing pipes. They do not create a second device, a real SIM, or Apple services |
 | Game Center jobs | `gamed` and `gamepolicyd` start on demand | No sign-in, score or profile download |
 | Camera registry | The iPhone device tree lists iDroid's experimental camera nodes | A captured photo is not verified |
 | Service stamp `aios-iphone-17-2` | Cold boot can print `AIOS jobs account=14/14 phone=4/4 speech=4/4 games=2/2` | The counter is not proof that a daemon finished its own startup |
