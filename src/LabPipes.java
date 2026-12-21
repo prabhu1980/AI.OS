@@ -23,13 +23,8 @@ final class LabPipes {
     static final LabFeed FEED = new LabFeed();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long WALK_MS = 4000L;
+    private static final LabWalkSession WALK = new LabWalkSession();
     private static Context app;
-    private static boolean hardwareVisible;
-    private static boolean linkOpen;
-    private static int walkStep;
-    private static double originLat;
-    private static double originLon;
-    private static boolean walking;
     private static final Runnable TICK = LabPipes::tick;
 
     private LabPipes() {}
@@ -45,13 +40,13 @@ final class LabPipes {
 
     static void hardwareVisible(Context context, boolean visible) {
         app = context.getApplicationContext();
-        hardwareVisible = visible;
+        WALK.setHardwareVisible(visible);
         syncWalk();
     }
 
     static void linkOpen(Context context, boolean open) {
         app = context.getApplicationContext();
-        linkOpen = open;
+        WALK.setLinkOpen(open);
         syncWalk();
     }
 
@@ -60,19 +55,10 @@ final class LabPipes {
         try {
             next.store(labFile(app));
         } catch (IOException unavailable) {
-            note("Lab file could not be saved.");
+            note("Lab save failed");
             return false;
         }
-        if (next.walk() && next.hasFix()) {
-            if (!walking) {
-                originLat = originOf(next);
-                originLon = originLonOf(next);
-                walkStep = 0;
-            }
-        } else {
-            walking = false;
-            walkStep = 0;
-        }
+        WALK.afterSave(next);
         push();
         note(action);
         syncWalk();
@@ -92,6 +78,11 @@ final class LabPipes {
     }
 
     static String health(Context context) {
+        boolean[] ready = bridges(context);
+        return LabFeed.health(ready[0], ready[1], ready[2], ready[3], ready[4], ready[5]);
+    }
+
+    static boolean[] bridges(Context context) {
         Context host = context.getApplicationContext();
         boolean battery = BatteryLink.running();
         boolean radio = RadioLink.listening();
@@ -106,7 +97,7 @@ final class LabPipes {
         }
         boolean camera = host.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         boolean link = GuestRequests.connected();
-        return LabFeed.health(battery, radio, location, motion, camera, link);
+        return new boolean[]{battery, radio, location, motion, camera, link};
     }
 
     private static boolean permitted(Context context) {
@@ -116,59 +107,31 @@ final class LabPipes {
 
     private static void syncWalk() {
         LabOverride lab = app == null ? LabOverride.none() : current(app);
-        boolean should = lab.walk() && lab.hasFix() && (hardwareVisible || linkOpen);
-        if (should) startWalkClock(lab);
-        else stopWalkClock();
-    }
-
-    private static void startWalkClock(LabOverride lab) {
-        if (!walking) {
-            originLat = originOf(lab);
-            originLon = originLonOf(lab);
-            walkStep = 0;
-            walking = true;
+        MAIN.removeCallbacks(TICK);
+        if (WALK.shouldRun(lab)) {
+            WALK.resumeClock(lab);
+            MAIN.postDelayed(TICK, WALK_MS);
+        } else {
+            WALK.pauseClock();
         }
-        MAIN.removeCallbacks(TICK);
-        MAIN.postDelayed(TICK, WALK_MS);
-    }
-
-    private static void stopWalkClock() {
-        MAIN.removeCallbacks(TICK);
-        walking = false;
     }
 
     private static void tick() {
         if (app == null) return;
         LabOverride lab = current(app);
-        if (!lab.walk() || !lab.hasFix() || !(hardwareVisible || linkOpen)) {
-            stopWalkClock();
+        if (!WALK.shouldRun(lab)) {
+            WALK.pauseClock();
             return;
         }
-        walkStep++;
-        double[] moved = LabWalk.step(originLat, originLon, walkStep);
+        if (!WALK.walking()) WALK.resumeClock(lab);
+        double[] moved = WALK.advance();
         try {
             lab.withFix(moved[0], moved[1]).store(labFile(app));
         } catch (IOException unavailable) {
-            stopWalkClock();
+            WALK.pauseClock();
             return;
         }
         GuestRequests.republish();
         MAIN.postDelayed(TICK, WALK_MS);
-    }
-
-    private static double originOf(LabOverride lab) {
-        if ("tokyo".equals(lab.place())) return LabOverride.TOKYO_LATITUDE;
-        if ("sf".equals(lab.place())) return LabOverride.SF_LATITUDE;
-        if ("london".equals(lab.place())) return LabOverride.LONDON_LATITUDE;
-        if ("null".equals(lab.place())) return LabOverride.LAB_LATITUDE;
-        return lab.latitude();
-    }
-
-    private static double originLonOf(LabOverride lab) {
-        if ("tokyo".equals(lab.place())) return LabOverride.TOKYO_LONGITUDE;
-        if ("sf".equals(lab.place())) return LabOverride.SF_LONGITUDE;
-        if ("london".equals(lab.place())) return LabOverride.LONDON_LONGITUDE;
-        if ("null".equals(lab.place())) return LabOverride.LAB_LONGITUDE;
-        return lab.longitude();
     }
 }

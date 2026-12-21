@@ -68,7 +68,9 @@ public final class HostFacts {
 
     public boolean airplane() { return airplane; }
     public int signalBars() { return signalBars; }
+    public int batteryPercent() { return batteryPercent; }
     public boolean charging() { return charging; }
+    public boolean locationFresh() { return locationFresh; }
     public String rat() { return rat; }
 
     public static final class Builder {

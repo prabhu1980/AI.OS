@@ -96,6 +96,25 @@ public final class LabOverride {
     public String place() { return valid ? place : null; }
     public boolean walk() { return valid && walk; }
 
+    /** Landmark origin for a simulated walk. Coordinates stay off the Hardware screen. */
+    public double originLatitude() {
+        if (!hasFix()) return LAB_LATITUDE;
+        if ("tokyo".equals(place)) return TOKYO_LATITUDE;
+        if ("sf".equals(place)) return SF_LATITUDE;
+        if ("london".equals(place)) return LONDON_LATITUDE;
+        if ("null".equals(place)) return LAB_LATITUDE;
+        return latitude;
+    }
+
+    public double originLongitude() {
+        if (!hasFix()) return LAB_LONGITUDE;
+        if ("tokyo".equals(place)) return TOKYO_LONGITUDE;
+        if ("sf".equals(place)) return SF_LONGITUDE;
+        if ("london".equals(place)) return LONDON_LONGITUDE;
+        if ("null".equals(place)) return LAB_LONGITUDE;
+        return longitude;
+    }
+
     /** Host, then 0, 2, 4, then the host again. The reset stays a null Integer. */
     public static Integer nextBars(Integer current) {
         if (current == null) return 0;
