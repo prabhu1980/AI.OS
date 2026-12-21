@@ -33,6 +33,7 @@ public final class ConsoleActivity extends Activity {
     private ScrollView scroll;
     private PhonePanel phone;
     private HardwarePanel hardware;
+    private int hardwarePage=HardwarePages.DEFAULT, compatTab=ConsoleTabs.COMPAT_DEFAULT;
     private FilePanel files;
     private FirstRun first;
     private Connections.Watch monitor;
@@ -148,12 +149,16 @@ public final class ConsoleActivity extends Activity {
             draft=state.getString("draft","");
             phone.fill(state.getString("number",""),state.getString("message",""));
             files.restore(state);
+            hardwarePage=HardwarePages.clamp(state.getInt("hardwarePage",HardwarePages.DEFAULT));
+            compatTab=ConsoleTabs.clampCompat(state.getInt("compatTab",ConsoleTabs.COMPAT_DEFAULT));
             render(state.getInt("page",HOME));
         } else accept(getIntent());
     }
     @Override protected void onSaveInstanceState(Bundle b) {
         if(autoStarted){super.onSaveInstanceState(b);return;}
         b.putInt("page",page); b.putString("draft",draft);
+        if(hardware!=null) hardwarePage=hardware.page();
+        b.putInt("hardwarePage",hardwarePage); b.putInt("compatTab",compatTab);
         b.putString("number",phone.number()); b.putString("message",phone.body());
         files.save(b);
         super.onSaveInstanceState(b);
@@ -272,7 +277,7 @@ public final class ConsoleActivity extends Activity {
         if(conditions!=null) conditions.setText(Performance.conditions(this));
     }
     private void render(int dest) {
-        if(hardware!=null)hardware.stop();
+        if(hardware!=null){hardwarePage=hardware.page();hardware.stop();}
         handler.removeCallbacks(classify);
         if(getCurrentFocus()!=null) getSystemService(InputMethodManager.class)
                 .hideSoftInputFromWindow(getCurrentFocus().getWindowToken(),0);
@@ -306,7 +311,7 @@ public final class ConsoleActivity extends Activity {
             case APPS: add(new AppsPanel(this,dark).view(),16); break;
             case DEVICE: device(); break;
             case HARDWARE:
-                hardware=new HardwarePanel(this,dark); add(hardware.view(),16); break;
+                hardware=new HardwarePanel(this,dark,hardwarePage); add(hardware.view(),8); break;
             case ABOUT: about(); break;
         }
         refresh();
@@ -383,9 +388,9 @@ public final class ConsoleActivity extends Activity {
         if(wrap){tray=horizontal();add(tray,12);}
         shortcut(tray,5,0xff6749d1,"Apps",v->render(APPS));
         shortcut(tray,4,0xff096f99,"Files",v->render(FILES));
-        section("This phone");
-        row(8,"Network & devices","Wi-Fi, mobile data and Bluetooth",()->render(DEVICE));
-        row(7,"Compatibility","What works and what’s missing",()->render(SUPPORT));
+        LinearLayout phone=card();
+        add(phone,18);
+        tilePair(phone,8,"Network & devices",()->render(DEVICE),7,"Compatibility",()->render(SUPPORT));
         credit();
     }
     private void credit(){
@@ -499,33 +504,37 @@ public final class ConsoleActivity extends Activity {
         });
     }
     private void device() {
-        section("Connection");
-        routes=label("",16,dim,false);add(routes,8);
-        row(8,"Wi-Fi","Choose a network or sign in",()->Connections.wifi(this));
-        row(3,"Mobile data","Share Android’s active internet connection",()->Connections.mobile(this));
-        row(9,"Bluetooth","Pair a headset, keyboard or speaker",()->Connections.bluetooth(this));
-        row(10,"Audio output","Choose where guest media plays",()->Connections.audio(this));
-        row(9,"Accessory battery","Read a paired Bluetooth LE device",()->BluetoothAccessory.choose(this));
-        row(HARDWARE,"Hardware","Lab, camera, motion, battery",()->render(HARDWARE));
-        section("Performance");
-        resources=label("",15,dim,false);add(resources,10);
-        conditions=label("",15,dim,false);add(conditions,6);
-        policy=label("",16,ink,true);add(policy,10);
+        LinearLayout connection=card();
+        add(connection,12);
+        connection.addView(label("Connection",16,ink,true));
+        routes=label("",14,dim,false);connection.addView(routes,params(6));
+        tilePair(connection,8,"Wi-Fi",()->Connections.wifi(this),3,"Mobile data",()->Connections.mobile(this));
+        tilePair(connection,9,"Bluetooth",()->Connections.bluetooth(this),10,"Audio output",()->Connections.audio(this));
+        tilePair(connection,9,"Accessory battery",()->BluetoothAccessory.choose(this),HARDWARE,"Hardware",()->render(HARDWARE));
+        LinearLayout performance=card();
+        add(performance,10);
+        performance.addView(label("Performance",16,ink,true));
+        resources=label("",14,dim,false);performance.addView(resources,params(6));
+        conditions=label("",14,dim,false);performance.addView(conditions,params(4));
+        policy=label("",15,ink,true);performance.addView(policy,params(6));
         String mode=Performance.mode(this);
-        row(3,"Profile  ·  "+Character.toUpperCase(mode.charAt(0))+mode.substring(1),"Change the next boot’s rendering demand",this::chooseMode);
-        developer=label("",15,dim,false);
-        row(12,"Developer options","Check process and display settings",()->DeveloperCheck.show(this));
-        add(developer,8);
-        row(7,"Session diagnostics","Boot timing, frame rate and memory",()->diagnostics.show(this));
-        section("Session");
+        compactRow(performance,3,"Profile  ·  "+Character.toUpperCase(mode.charAt(0))+mode.substring(1),this::chooseMode);
+        developer=label("",14,dim,false);
+        compactRow(performance,12,"Developer options",()->DeveloperCheck.show(this));
+        performance.addView(developer,params(4));
+        compactRow(performance,7,"Session diagnostics",()->diagnostics.show(this));
+        LinearLayout session=card();
+        add(session,10);
+        session.addView(label("Session",16,ink,true));
         Switch direct=new Switch(this);direct.setText("Open iOS after setup");direct.setTextColor(ink);
-        direct.setTextSize(16);direct.setMinHeight(dp(54));direct.setChecked(prefs().getBoolean("direct",true));
-        direct.setOnCheckedChangeListener((v,on)->prefs().edit().putBoolean("direct",on).apply());add(direct,4);
-        row(SYNC,"Accessibility shortcut","Open Sync without reading the screen",()->
+        direct.setTextSize(15);direct.setMinHeight(dp(48));direct.setChecked(prefs().getBoolean("direct",true));
+        direct.setOnCheckedChangeListener((v,on)->prefs().edit().putBoolean("direct",on).apply());
+        session.addView(direct,params(4));
+        compactRow(session,SYNC,"Accessibility shortcut",()->
             external(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        row(DEVICE,"Runtime settings","Display, gestures, installed system and logs",()->
+        compactRow(session,DEVICE,"Runtime settings",()->
             startActivity(new Intent(this,SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
-        row(ABOUT,"About AIOS","Credits, licence and test status",()->render(ABOUT));
+        compactRow(session,ABOUT,"About AIOS",()->render(ABOUT));
     }
     private void chooseMode() {
         String[] modes={"adaptive","responsive","manual"};
@@ -538,21 +547,54 @@ public final class ConsoleActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     private void compatibility(){
-        section("Through Android");
-        add(label("AIOS Link uses Android for SIM calls, message previews, Wi-Fi selection, mobile data, Bluetooth pairing and audio. File and clipboard access need your permission.",16,ink,false),10);
-        row(1,"AIOS Link","Set up automatic sharing",()->render(SYNC));
-        row(5,"Pinned Android apps","Pin apps here to see them in the iOS session menu",()->render(APPS));
-        section("In the browser");
-        row(6,"FaceTime","Join by invitation only",()->render(FACETIME));
-        section("Simulated inside iOS");
-        add(label("Apple Phone can see a virtual line and place a simulated call. There is no call audio, and the call does not use your SIM. For a real call, use AIOS Link and confirm it on Android.",16,ink,false),10);
-        add(label("Game Center's services can start when a game asks. They cannot sign in or submit a score. The experimental camera nodes are listed. A captured photo is not verified.",16,ink,false),10);
-        section("Unavailable in native iOS");
-        add(label("Carrier SMS in Messages, iMessage, native FaceTime, iCloud sync, App Store downloads and Apple Watch pairing.",16,ink,false),10);
-        add(label("Apple Account daemons can start. Sign-in still stops because Apple requires Secure Enclave attestation and ADI provisioning, which this phone cannot produce. Leave account fields blank. This iPhone 14 profile does not support Apple Intelligence.",16,ink,false),10);
-        add(label("The stock iOS Wi-Fi and Bluetooth switches cannot change Android radios. iOS apps cannot directly scan for Bluetooth accessories. Use AIOS Link for pairing and audio.",16,ink,false),10);
-        section("Needs hardware testing");
-        add(label("Siri, camera capture, sensors, Bluetooth audio, live SIM calls through Link, notifications and sustained speed.",16,dim,false),10);
+        add(compatTabs(),10);
+        if(ConsoleTabs.showsOverview(compatTab)) {
+            LinearLayout through=card();
+            add(through,10);
+            through.addView(label("Through Android",16,ink,true));
+            through.addView(label("Link uses Android for calls, previews, Wi-Fi, data, Bluetooth and audio.",14,dim,false),params(6));
+            compactRow(through,1,"AIOS Link",()->render(SYNC));
+            compactRow(through,5,"Pinned Android apps",()->render(APPS));
+            LinearLayout browser=card();
+            add(browser,10);
+            browser.addView(label("In the browser",16,ink,true));
+            compactRow(browser,6,"FaceTime",()->render(FACETIME));
+            LinearLayout simulated=card();
+            add(simulated,10);
+            simulated.addView(label("Simulated inside iOS",16,ink,true));
+            simulated.addView(label("Apple Phone can place a simulated call with no audio and no SIM. Use AIOS Link for a real call.",14,dim,false),params(6));
+            simulated.addView(label("Game Center can start. Sign-in and scores stay unavailable. A captured photo is not verified.",14,dim,false),params(6));
+        } else {
+            LinearLayout unavailable=card();
+            add(unavailable,10);
+            unavailable.addView(label("Unavailable in native iOS",16,ink,true));
+            unavailable.addView(label("Carrier SMS, iMessage, native FaceTime, iCloud sync, App Store downloads and Apple Watch pairing.",14,ink,false),params(6));
+            unavailable.addView(label("Apple Account sign-in stops without Secure Enclave attestation. Leave account fields blank. This iPhone 14 profile does not support Apple Intelligence.",14,ink,false),params(6));
+            unavailable.addView(label("Stock iOS Wi-Fi and Bluetooth switches cannot change Android radios. Use AIOS Link for pairing and audio.",14,ink,false),params(6));
+            LinearLayout testing=card();
+            add(testing,10);
+            testing.addView(label("Needs hardware testing",16,ink,true));
+            testing.addView(label("Siri, camera capture, sensors, Bluetooth audio, live SIM calls through Link, notifications and sustained speed.",14,dim,false),params(6));
+        }
+    }
+    private LinearLayout compatTabs() {
+        LinearLayout bar=horizontal();
+        bar.setPadding(dp(4),dp(4),dp(4),dp(4));
+        bar.setBackground(round(surface,18));
+        bar.addView(compatTab("Overview",ConsoleTabs.OVERVIEW),new LinearLayout.LayoutParams(0,WRAP,1));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,WRAP,1);
+        right.setMarginStart(dp(4));
+        bar.addView(compatTab("Limits",ConsoleTabs.LIMITS),right);
+        return bar;
+    }
+    private TextView compatTab(String title,int dest) {
+        boolean on=compatTab==dest;
+        TextView tab=label(title,14,on?Color.WHITE:dim,true);
+        tab.setGravity(Gravity.CENTER);tab.setMinHeight(dp(40));
+        tab.setBackground(ripple(on?BLUE:Color.TRANSPARENT,14));
+        tab.setOnClickListener(v->{compatTab=dest;render(SUPPORT);});
+        tab.setFocusable(true);
+        return tab;
     }
     private void about() {
         credit();
@@ -598,6 +640,48 @@ public final class ConsoleActivity extends Activity {
         return v;
     }
     private void section(String s) {TextView l=label(s,19,ink,true);if(Build.VERSION.SDK_INT>=28)l.setAccessibilityHeading(true);add(l,22);}
+    private LinearLayout card() {
+        LinearLayout group=column();
+        group.setPadding(dp(12),dp(12),dp(12),dp(12));
+        group.setBackground(round(surface,18));
+        return group;
+    }
+    private void tilePair(LinearLayout parent,int leftIcon,String left,Runnable leftAction,int rightIcon,String right,Runnable rightAction) {
+        LinearLayout row=horizontal();
+        row.addView(tile(leftIcon,left,leftAction),new LinearLayout.LayoutParams(0,WRAP,1));
+        LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(0,WRAP,1);
+        gap.setMarginStart(dp(8));
+        row.addView(tile(rightIcon,right,rightAction),gap);
+        parent.addView(row,params(8));
+    }
+    private TextView tile(int icon,String name,Runnable action) {
+        TextView view=label(name,14,ink,true);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(52));
+        view.setPadding(dp(8),dp(10),dp(8),dp(10));
+        view.setBackground(ripple(tint,14));
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(null,new Glyph(icon,accent,dp(20)),null,null);
+        view.setCompoundDrawablePadding(dp(6));
+        view.setOnClickListener(v->action.run());
+        view.setFocusable(true);
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate(){
+            @Override public void onInitializeAccessibilityNodeInfo(View v,android.view.accessibility.AccessibilityNodeInfo n){
+                super.onInitializeAccessibilityNodeInfo(v,n);n.setClassName(Button.class.getName());
+            }
+        });
+        return view;
+    }
+    private void compactRow(LinearLayout parent,int icon,String name,Runnable action) {
+        LinearLayout line=horizontal();
+        line.setBackground(ripple(tint,14));
+        line.setPadding(dp(10),dp(10),dp(10),dp(10));
+        ImageView img=new ImageView(this);img.setImageDrawable(new Glyph(icon,accent,dp(20)));
+        line.addView(img,dp(28),dp(28));
+        TextView title=label(name,15,ink,true);title.setPadding(dp(10),0,0,0);
+        line.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
+        line.setOnClickListener(v->action.run());line.setFocusable(true);
+        parent.addView(line,params(8));
+    }
     private void row(int icon,String name,String detail,Runnable action) {
         LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);
         line.setBackground(ripple(surface,18));line.setPadding(dp(14),dp(13),dp(14),dp(13));

@@ -47,7 +47,7 @@ final class HardwarePanel {
     private static final int REQUEST = 0x414a;
     private static final int LOCATION = 0x414c;
     private static final int BLUE = 0xff2856d6;
-    private static final String[] NAMES = {"Accelerometer", "Gyroscope", "Compass field", "Rotation"};
+    private static final String[] NAMES = {"Accelerometer", "Gyroscope", "Compass", "Rotation"};
     private static final String[] UNITS = {"m/s²", "rad/s", "µT"};
     private static final String[] CONTROLS = {"airplane", "signal", "battery", "charging", "network", "gps", "walk"};
 
@@ -56,6 +56,7 @@ final class HardwarePanel {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final boolean dark;
     private final LinearLayout panel;
+    private final LinearLayout labPage, sensorsPage, feedPage;
     private final Switch camera;
     private final TextView access, lenses, place, reading, power, haptic, registry, feedLog, rawToggle;
     private final TextView modeChip, signalChip, batteryChip, gpsChip;
@@ -63,6 +64,7 @@ final class HardwarePanel {
     private final TextView[] presets = new TextView[4];
     private final TextView[] controls = new TextView[CONTROLS.length];
     private final TextView[] pills = new TextView[6];
+    private final TextView[] tabs = new TextView[HardwarePages.count()];
     private final SensorManager manager;
     private final RotationSource rotationSource;
     private final Sensor[] sensors = new Sensor[NAMES.length];
@@ -70,8 +72,8 @@ final class HardwarePanel {
     private final boolean[] pending = new boolean[NAMES.length];
     private final Runnable timeout = () -> finish("No reading");
     private SensorEventListener listener;
-    private boolean denied, refreshing, rawOpen;
-    private int lensCheck;
+    private boolean denied, refreshing, rawOpen, hasHaptics;
+    private int lensCheck, page = HardwarePages.DEFAULT;
     private final ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> {
         if (focused) {
             updateAccess();
@@ -84,27 +86,62 @@ final class HardwarePanel {
     };
 
     HardwarePanel(Activity a, boolean dark) {
+        this(a, dark, HardwarePages.DEFAULT);
+    }
+
+    HardwarePanel(Activity a, boolean dark, int startPage) {
         activity = a;
         this.dark = dark;
         prefs = a.getSharedPreferences("panel", Context.MODE_PRIVATE);
         panel = new LinearLayout(a);
         panel.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout capture = section();
+        LinearLayout tabBar = chips();
+        tabBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        tabBar.setBackground(round(dark ? 0xff171c28 : Color.WHITE, 18));
+        for (int i = 0; i < tabs.length; i++) {
+            final int dest = i;
+            tabs[i] = tab(tabBar, HardwarePages.title(i), v -> show(dest));
+        }
+        add(panel, tabBar, 0);
+
+        labPage = page();
+        sensorsPage = page();
+        feedPage = page();
+
+        LinearLayout strip = chips();
+        modeChip = chip(strip);
+        batteryChip = chip(strip);
+        add(labPage, strip, 0);
+        LinearLayout strip2 = chips();
+        signalChip = chip(strip2);
+        gpsChip = chip(strip2);
+        add(labPage, strip2, 6);
+        modeChip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        String[] ids = LabScenario.ids();
+        add(labPage, presetRow(ids[0], ids[1], 0, 1), 10);
+        add(labPage, presetRow(ids[2], ids[3], 2, 3), 6);
+        add(labPage, controlRow(0, 1), 10);
+        add(labPage, controlRow(2, 3), 6);
+        add(labPage, controlRow(4, 5), 6);
+        add(labPage, controlRow(6, -1), 6);
+
+        LinearLayout capture = section(sensorsPage);
         camera = new Switch(a);
         camera.setText("Camera");
-        camera.setTextSize(18);
+        camera.setTextSize(16);
         camera.setTextColor(ink());
         camera.setTypeface(Typeface.DEFAULT_BOLD);
-        camera.setMinHeight(dp(48));
-        camera.setSwitchPadding(dp(12));
+        camera.setMinHeight(dp(44));
+        camera.setSwitchPadding(dp(10));
         glyph(camera, 6, false);
         add(capture, camera, 0);
-        access = line(capture, "", false, 4);
+        access = line(capture, "", false, 2);
         access.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        lenses = line(capture, "Lenses…", false, 6);
+        lenses = line(capture, "Lenses…", false, 2);
         allow = button(capture, "Allow camera", 6, false, v -> requestCamera());
-        settings = button(capture, "App settings", 12, false, v -> openSettings());
+        settings = button(capture, "Settings", 12, false, v -> openSettings());
         camera.setOnCheckedChangeListener((v, checked) -> {
             if (refreshing) return;
             prefs.edit().putBoolean(CameraLink.ENABLED, checked).apply();
@@ -112,7 +149,7 @@ final class HardwarePanel {
             if (checked && !granted()) requestCamera();
         });
 
-        LinearLayout motion = section();
+        LinearLayout motion = section(sensorsPage);
         glyph(line(motion, "Motion", true, 0), 3, false);
         manager = a.getSystemService(SensorManager.class);
         rotationSource = new RotationSource(manager, ui);
@@ -122,31 +159,66 @@ final class HardwarePanel {
                 Sensor.TYPE_MAGNETIC_FIELD);
         sensors[MotionSensors.DEVICE_MOTION - 1] = find(Sensor.TYPE_GAME_ROTATION_VECTOR,
                 Sensor.TYPE_ROTATION_VECTOR);
-        for (int i = 0; i < rows.length; i++) {
-            rows[i] = line(motion, "", false, 5);
-            row(i, sensors[i] == null ? "Unavailable" : "Ready");
-        }
-        reading = line(motion, "One reading · not saved", false, 8);
+        add(motion, sensorRow(0, 1), 8);
+        add(motion, sensorRow(2, 3), 6);
+        reading = line(motion, "One reading · not saved", false, 6);
         reading.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        test = button(motion, "Test motion", 1, true, v -> {
+        test = button(motion, "Test", 1, true, v -> {
             if (listener == null) sample();
             else finish("Cancelled");
         });
 
-        LinearLayout device = section();
-        glyph(line(device, "Battery", true, 0), 3, false);
-        power = line(device, "", false, 8);
-        haptic = line(device, "", false, 6);
+        LinearLayout device = section(sensorsPage);
+        glyph(line(device, "Battery & Haptics", true, 0), 3, false);
+        power = line(device, "", false, 4);
+        haptic = line(device, "", false, 2);
         haptic.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Vibrator vibrator = a.getSystemService(Vibrator.class);
-        if (vibrator != null && vibrator.hasVibrator()) {
-            haptic.setText("Haptics · Ready");
-            button(device, "Test haptics", 3, false, v -> haptic.setText(
+        hasHaptics = vibrator != null && vibrator.hasVibrator();
+        haptic.setText(hasHaptics ? "Haptics · Ready" : "Haptics · None");
+        if (hasHaptics) {
+            button(device, "Test", 3, false, v -> haptic.setText(
                     v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                             ? "Haptic tap sent" : "No haptic response"));
-        } else {
-            haptic.setText("Haptics · None");
         }
+
+        LinearLayout where = section(sensorsPage);
+        glyph(line(where, "Location", true, 0), 4, false);
+        place = line(where, "", false, 4);
+        place.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        locate = button(where, "Allow location", 4, false, v -> requestLocation());
+
+        LinearLayout live = section(feedPage);
+        glyph(line(live, "Bridge Status", true, 0), 12, false);
+        String[] names = {"Battery", "Radio", "GPS", "Motion", "Camera", "Link"};
+        LinearLayout pillRow = chips();
+        LinearLayout pillRow2 = chips();
+        for (int i = 0; i < pills.length; i++) {
+            pills[i] = chip(i < 3 ? pillRow : pillRow2);
+            pills[i].setText(names[i]);
+        }
+        add(live, pillRow, 8);
+        add(live, pillRow2, 6);
+
+        LinearLayout feed = section(feedPage);
+        glyph(line(feed, "Live Lab Feed", true, 0), 12, false);
+        feedLog = line(feed, "", false, 6);
+        feedLog.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        copy = button(feed, "Copy", 12, false, v -> copySnapshot());
+
+        LinearLayout board = section(feedPage);
+        rawToggle = line(board, "Show raw registry", true, 0);
+        rawToggle.setTextColor(dark ? 0xffa7c5ff : BLUE);
+        rawToggle.setMinHeight(dp(44));
+        rawToggle.setGravity(Gravity.CENTER_VERTICAL);
+        rawToggle.setOnClickListener(v -> toggleRaw());
+        rawToggle.setFocusable(true);
+        registry = line(board, "", false, 4);
+        registry.setTypeface(Typeface.MONOSPACE);
+        registry.setTextSize(12);
+        registry.setVisibility(View.GONE);
+        registry.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
                 v.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
@@ -160,61 +232,6 @@ final class HardwarePanel {
                 stop();
             }
         });
-        LinearLayout where = section();
-        glyph(line(where, "Location", true, 0), 4, false);
-        place = line(where, "", false, 4);
-        place.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        locate = button(where, "Allow location", 4, false, v -> requestLocation());
-
-        LinearLayout lab = section();
-        glyph(line(lab, "Pocket iOS Lab", true, 0), 12, false);
-        LinearLayout strip = chips();
-        modeChip = chip(strip);
-        signalChip = chip(strip);
-        add(lab, strip, 8);
-        LinearLayout strip2 = chips();
-        batteryChip = chip(strip2);
-        gpsChip = chip(strip2);
-        add(lab, strip2, 6);
-        modeChip.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-
-        String[] ids = LabScenario.ids();
-        add(lab, presetRow(ids[0], ids[1], 0, 1), 10);
-        add(lab, presetRow(ids[2], ids[3], 2, 3), 8);
-
-        add(lab, controlRow(0, 1), 10);
-        add(lab, controlRow(2, 3), 8);
-        add(lab, controlRow(4, 5), 8);
-        add(lab, controlRow(6, -1), 8);
-
-        LinearLayout live = section();
-        glyph(line(live, "Live Lab Feed", true, 0), 12, false);
-        String[] names = {"Battery", "Radio", "GPS", "Motion", "Camera", "Link"};
-        LinearLayout pillRow = chips();
-        LinearLayout pillRow2 = chips();
-        for (int i = 0; i < pills.length; i++) {
-            pills[i] = chip(i < 3 ? pillRow : pillRow2);
-            pills[i].setText(names[i]);
-        }
-        add(live, pillRow, 8);
-        add(live, pillRow2, 6);
-        feedLog = line(live, "", false, 8);
-        feedLog.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        copy = button(live, "Copy", 12, false, v -> copySnapshot());
-
-        LinearLayout board = section();
-        glyph(line(board, "Registry", true, 0), 12, false);
-        rawToggle = line(board, "Show raw registry", true, 8);
-        rawToggle.setTextColor(dark ? 0xffa7c5ff : BLUE);
-        rawToggle.setMinHeight(dp(48));
-        rawToggle.setGravity(Gravity.CENTER_VERTICAL);
-        rawToggle.setOnClickListener(v -> toggleRaw());
-        rawToggle.setFocusable(true);
-        registry = line(board, "", false, 4);
-        registry.setTypeface(Typeface.MONOSPACE);
-        registry.setTextSize(12);
-        registry.setVisibility(View.GONE);
-        registry.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
         updateAccess();
         updateLocation();
@@ -222,6 +239,21 @@ final class HardwarePanel {
         updateLab();
         updateRegistry();
         updateFeed();
+        show(startPage);
+    }
+
+    int page() { return page; }
+
+    void show(int dest) {
+        page = HardwarePages.clamp(dest);
+        labPage.setVisibility(HardwarePages.showsLab(page) ? View.VISIBLE : View.GONE);
+        sensorsPage.setVisibility(HardwarePages.showsSensors(page) ? View.VISIBLE : View.GONE);
+        feedPage.setVisibility(HardwarePages.showsFeed(page) ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < tabs.length; i++) paintTab(tabs[i], i == page);
+        if (HardwarePages.showsFeed(page)) {
+            updateFeed();
+            updateRegistry();
+        }
     }
 
     private LabOverride labNow() {
@@ -259,7 +291,9 @@ final class HardwarePanel {
                 || current.bars() != null || current.rat() != null);
         paintChip(batteryChip, LabScenario.batteryChip(current, host), current.batteryPercent() != null
                 || current.charge() != null);
-        paintChip(gpsChip, LabScenario.gpsChip(current), current.hasFix());
+        String gps = LabScenario.gpsChip(current);
+        if (current.walk()) gps = gps + " · Walk";
+        paintChip(gpsChip, gps, current.hasFix() || current.walk());
         String match = LabScenario.matching(current);
         String[] ids = LabScenario.ids();
         for (int i = 0; i < presets.length; i++) {
@@ -298,7 +332,7 @@ final class HardwarePanel {
             pills[i].setText((on ? "● " : "○ ") + names[i]);
             paintChip(pills[i], pills[i].getText().toString(), on);
         }
-        feedLog.setText(LabPipes.FEED.recent(3));
+        feedLog.setText(LabPipes.FEED.recent(6));
     }
 
     private void toggleRaw() {
@@ -367,14 +401,14 @@ final class HardwarePanel {
         try {
             ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
             if (clipboard == null) {
-                modeChip.setText("Copy failed");
+                feedLog.setText("Copy failed");
                 return;
             }
             clipboard.setPrimaryClip(ClipData.newPlainText("AIOS lab snapshot", snapshot));
             LabPipes.note("Copied");
             updateFeed();
         } catch (RuntimeException unavailable) {
-            modeChip.setText("Copy failed");
+            feedLog.setText("Copy failed");
         }
     }
 
@@ -474,7 +508,7 @@ final class HardwarePanel {
     private void updateLocation() {
         LabOverride lab = labNow();
         if (lab.hasFix()) {
-            place.setText(LabScenario.gpsChip(lab));
+            place.setText(LabScenario.gpsChip(lab) + (lab.walk() ? " · Walk" : ""));
             locate.setVisibility(View.GONE);
             return;
         }
@@ -511,6 +545,7 @@ final class HardwarePanel {
         } catch (RuntimeException unavailable) {
             power.setText("Charge unavailable");
         }
+        if (!hasHaptics) haptic.setText("Haptics · None");
     }
 
     private Sensor find(int... types) {
@@ -528,7 +563,7 @@ final class HardwarePanel {
 
     private void sample() {
         reading.setText("Reading…");
-        test.setText("Stop test");
+        test.setText("Stop");
         listener = new SensorEventListener() {
             @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
             @Override public void onSensorChanged(SensorEvent event) {
@@ -594,7 +629,7 @@ final class HardwarePanel {
         reading.setText(reason == null ? "Snapshot · 3 axes"
                 : "No reading".equals(reason) ? "Timed out"
                 : "Cancelled".equals(reason) ? "Test stopped" : "Could not start");
-        test.setText("Test motion");
+        test.setText("Test");
     }
 
     void stop() {
@@ -622,12 +657,19 @@ final class HardwarePanel {
         parent.addView(child, params);
     }
 
-    private LinearLayout section() {
+    private LinearLayout page() {
         LinearLayout group = new LinearLayout(activity);
         group.setOrientation(LinearLayout.VERTICAL);
-        group.setPadding(dp(14), dp(12), dp(14), dp(12));
-        group.setBackground(round(dark ? 0xff171c28 : Color.WHITE, 20));
-        add(panel, group, panel.getChildCount() == 0 ? 0 : 12);
+        add(panel, group, 10);
+        return group;
+    }
+
+    private LinearLayout section(LinearLayout parent) {
+        LinearLayout group = new LinearLayout(activity);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setPadding(dp(12), dp(10), dp(12), dp(10));
+        group.setBackground(round(dark ? 0xff171c28 : Color.WHITE, 18));
+        add(parent, group, parent.getChildCount() == 0 ? 0 : 8);
         return group;
     }
 
@@ -648,6 +690,37 @@ final class HardwarePanel {
         if (row.getChildCount() > 0) params.setMarginStart(dp(6));
         row.addView(view, params);
         return view;
+    }
+
+    private TextView tab(LinearLayout row, String text, View.OnClickListener listener) {
+        TextView view = new TextView(activity);
+        view.setText(text);
+        view.setTextSize(14);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(40));
+        view.setPadding(dp(8), dp(8), dp(8), dp(8));
+        view.setFocusable(true);
+        view.setClickable(true);
+        view.setOnClickListener(listener);
+        view.setContentDescription(text);
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo n) {
+                super.onInitializeAccessibilityNodeInfo(v, n);
+                n.setClassName(Button.class.getName());
+            }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) params.setMarginStart(dp(4));
+        row.addView(view, params);
+        return view;
+    }
+
+    private void paintTab(TextView view, boolean on) {
+        view.setTextColor(on ? Color.WHITE : mute());
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(on ? 0x24ffffff : 0x222856d6),
+                round(on ? BLUE : Color.TRANSPARENT, 14), null));
+        view.setSelected(on);
     }
 
     private void paintChip(TextView view, String text, boolean on) {
@@ -681,14 +754,38 @@ final class HardwarePanel {
         return row;
     }
 
+    private LinearLayout sensorRow(int left, int right) {
+        LinearLayout row = chips();
+        rows[left] = statusTile(row);
+        rows[right] = statusTile(row);
+        row(left, sensors[left] == null ? "Unavailable" : "Ready");
+        row(right, sensors[right] == null ? "Unavailable" : "Ready");
+        return row;
+    }
+
+    private TextView statusTile(LinearLayout row) {
+        TextView view = new TextView(activity);
+        view.setTextSize(13);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTextColor(mute());
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(44));
+        view.setPadding(dp(6), dp(8), dp(6), dp(8));
+        view.setBackground(round(card(), 12));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (row.getChildCount() > 0) params.setMarginStart(dp(6));
+        row.addView(view, params);
+        return view;
+    }
+
     private TextView tile(LinearLayout row, String text, View.OnClickListener listener) {
         TextView view = new TextView(activity);
         view.setText(text);
-        view.setTextSize(14);
+        view.setTextSize(13);
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         view.setGravity(Gravity.CENTER);
-        view.setMinHeight(dp(56));
-        view.setPadding(dp(8), dp(10), dp(8), dp(10));
+        view.setMinHeight(dp(48));
+        view.setPadding(dp(6), dp(8), dp(6), dp(8));
         view.setFocusable(true);
         view.setClickable(true);
         view.setOnClickListener(listener);
@@ -715,7 +812,7 @@ final class HardwarePanel {
     private TextView line(LinearLayout group, String text, boolean title, int top) {
         TextView label = new TextView(activity);
         label.setText(text);
-        label.setTextSize(title ? 18 : 15);
+        label.setTextSize(title ? 16 : 14);
         label.setTextColor(title ? ink() : mute());
         if (title) label.setTypeface(Typeface.DEFAULT_BOLD);
         add(group, label, top);
@@ -724,7 +821,7 @@ final class HardwarePanel {
 
     private void glyph(TextView text, int kind, boolean primary) {
         int color = primary ? Color.WHITE : dark ? 0xffa7c5ff : BLUE;
-        text.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(kind, color, dp(20)), null, null, null);
+        text.setCompoundDrawablesRelativeWithIntrinsicBounds(new Glyph(kind, color, dp(18)), null, null, null);
         text.setCompoundDrawablePadding(dp(8));
     }
 
@@ -732,18 +829,18 @@ final class HardwarePanel {
         Button b = new Button(activity);
         b.setAllCaps(false);
         b.setText(text);
-        b.setTextSize(15);
+        b.setTextSize(14);
         b.setTextColor(primary ? Color.WHITE : dark ? 0xffa7c5ff : BLUE);
         glyph(b, icon, primary);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setMinHeight(dp(48));
-        b.setMinimumHeight(dp(48));
-        b.setPadding(dp(8), dp(10), dp(8), dp(10));
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
         b.setStateListAnimator(null);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary ? 0x24000000 : 0x222856d6),
                 round(primary ? BLUE : card(), 12), null));
         b.setOnClickListener(listener);
-        add(parent, b, 8);
+        add(parent, b, 6);
         return b;
     }
 }

@@ -20,7 +20,7 @@ python -B tools/check_profile.py build/AIOS-arm64.apk
 Get-FileHash -Algorithm SHA256 -LiteralPath build/AIOS-arm64.apk,build/AIOS-Link.ipa,build/radio-compile/libikernel.so,build/fw-study/libfwprep.so
 ```
 
-The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 10 (`0.9.0-alpha`). Version code 6 remains the published 0.5.0-alpha APK. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
+The full build runs JVM and service migration tests, embeds Link 0.4 build 4 and signs `dev.aios.mobile` version code 10 (`0.9.0-alpha`). Version code 6 remains the published 0.5.0-alpha APK. Pass `--keystore path` or set `AIOS_KEYSTORE` to reuse a local signing key; otherwise the build uses `build/cache/development.keystore`. Keep that file private and out of git. Android updates require a matching signer. Before rebuilding any component, compare the three local outputs with the bytes inside the APK.
 
 ```powershell
 @'
@@ -34,7 +34,7 @@ print("Kernel, firmware preparation tool and Link match the packaged bytes")
 '@ | python -
 ```
 
-Compare a downloaded APK’s SHA-256 with its release’s `SHA256SUMS.txt`. A fresh local build generates its own signing identity and APK digest. Keep `build/cache/development.keystore` private. Android updates require a matching signer. **Uninstalling erases guest data.**
+Compare a downloaded APK’s SHA-256 with its release’s `SHA256SUMS.txt`. A fresh local build generates its own signing identity and APK digest unless `AIOS_KEYSTORE` or `--keystore` points at an existing key. **Uninstalling erases guest data.**
 
 ## Source and binary provenance
 
