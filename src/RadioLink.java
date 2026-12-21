@@ -219,7 +219,7 @@ final class RadioLink {
                     ? sample : QmiNas.State.UNKNOWN;
             // Airplane mode and signal bars come from the phone. Voice registration
             // is still the virtual line, and a call still has no audio path.
-            return QmiNas.line(host, facts.airplane, facts.signalBars);
+            return QmiNas.line(host, facts.airplane(), facts.signalBars());
         }
 
         void request(String number) {

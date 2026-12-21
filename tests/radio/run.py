@@ -50,8 +50,10 @@ def build(work):
     run(bt / ("aapt2" + EXT), "link", "-I", jar, "--manifest", manifest, "-o", raw)
     classes = work / "classes"
     classes.mkdir()
-    sources = ("SmartActions", "QmiVoice", "QmiSms", "QmiNas", "QmiSession", "RadioLink", "AndroidRadio",
-               "SessionDock", "SideButton", "SideButtonState")
+    sources = ("SmartActions", "QmiVoice", "QmiSms", "QmiNas", "QmiDms", "QmiUim", "QmiSession", "RadioLink",
+               "AndroidRadio", "SessionDock", "SideButton", "SideButtonState",
+               "hal/HalModule", "hal/HalReport", "hal/HalConfig", "hal/HostFacts", "hal/HalModules",
+               "hal/HalRegistry", "hal/LabOverride", "hal/AndroidHost")
     run(JDK / ("javac" + EXT), "--release", "8", "-Xlint:-options", "-encoding", "UTF-8",
         "-cp", jar, "-d", classes, HERE / "MainActivity.java", HERE / "AndroidRadioTest.java",
         *(ROOT / "src" / (name + ".java") for name in sources))

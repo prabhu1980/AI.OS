@@ -93,6 +93,8 @@ def build_location(bin_dir, work):
         '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation': ['___CFConstantStringClassReference'],
         '/System/Library/Frameworks/Foundation.framework/Foundation': [
             '_NSClassFromString', '_NSLog', '_OBJC_CLASS_$_NSDate', '_OBJC_CLASS_$_NSString'],
+        '/System/Library/Frameworks/CoreLocation.framework/CoreLocation': [
+            '_OBJC_CLASS_$_CLLocation', '_OBJC_CLASS_$_CLLocationManager'],
     }
     stubs = []
     for i, (path, names) in enumerate(libs.items()):

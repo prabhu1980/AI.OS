@@ -263,6 +263,19 @@ def overlay(app):
         Integer labBattery = dev.aios.mobile.hal.LabOverride.read(
                 new java.io.File(app.getFilesDir(), "aios-lab.txt").toPath()).batteryPercent();
         if (labBattery != null) percent = labBattery;''')
+    change('BatteryLink','''    static synchronized void start(Context c) {
+        if (instance == null) instance = new BatteryLink(c.getApplicationContext());
+        instance.begin();
+    }''',
+           '''    static synchronized void start(Context c) {
+        if (instance == null) instance = new BatteryLink(c.getApplicationContext());
+        instance.begin();
+    }
+
+    /** Re-send the last battery report so a lab percent reaches iOS without waiting for a new broadcast. */
+    static synchronized void refreshLab() {
+        if (instance != null && instance.lastIntent != null) instance.publish(instance.lastIntent);
+    }''')
     change('MainActivity','new AudioLink();','new AudioLink(getApplicationContext());')
     change('AudioLink','private volatile boolean running = true;', '''private final android.content.Context app;
     AudioLink(android.content.Context app) { this.app = app; }

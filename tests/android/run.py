@@ -80,7 +80,10 @@ def test(work):
     run(bt / ("aapt2" + ext), "link", "-o", apk, "-I", jar, "--manifest", manifest,
         "--java", work, "--custom-package", "dev.aios.mobile", "-A", ipa.parent, work / "res.zip")
     names = ["SmartActions", "GuestRequests", "GuestMailbox", "GuestClipboard", "BridgeAccess", "Connections",
-             "BluetoothAccessory", "GuestAudio", "LinkPackage", "SimCall", "MessagePreviews", "MessagePreviewText"]
+             "BluetoothAccessory", "GuestAudio", "LinkPackage", "SimCall", "MessagePreviews", "MessagePreviewText",
+             "LocationFix", "LocationPublisher",
+             "hal/HalModule", "hal/HalReport", "hal/HalConfig", "hal/HostFacts", "hal/HalModules",
+             "hal/HalRegistry", "hal/LabOverride", "hal/AndroidHost"]
     panel = root / "build/compiled/app/src/dev/aios/mobile"
     # Exercise the pinned daemon signal writer without starting the simulator or importing Android's
     # package selection UI and full boot machinery into this fixture.
