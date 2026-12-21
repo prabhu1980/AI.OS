@@ -83,7 +83,7 @@ def verify(path, preview=False):
                 and info['CFBundleURLTypes'][0]['CFBundleURLSchemes']==['aioslink'],
                 'Link update or Shortcuts registration missing')
         for name in ('LICENSE','NOTICES.txt','AIOS-CREDITS.md','daemons/idroid-installd','daemons/idroid-dns',
-                     'camera/ISP.mediacapture','audio/iDroidAudio.driver/iDroidAudio',
+                     'daemons/idroid-location','camera/ISP.mediacapture','audio/iDroidAudio.driver/iDroidAudio',
                      'gpu/reims-graphics.bundle/reims-graphics'):
             require(apk.getinfo('assets/'+name).file_size>0, 'Missing '+name)
         if not preview:

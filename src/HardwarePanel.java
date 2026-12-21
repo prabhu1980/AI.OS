@@ -53,7 +53,7 @@ final class HardwarePanel {
     private final boolean dark;
     private final LinearLayout panel;
     private final Switch camera;
-    private final TextView access, lenses, place, reading, power, haptic, labStatus;
+    private final TextView access, lenses, place, reading, power, haptic, labStatus, registry;
     private final Button allow, settings, locate, test;
     private final SensorManager manager;
     private final RotationSource rotationSource;
@@ -69,6 +69,7 @@ final class HardwarePanel {
             updateAccess();
             updateLocation();
             updateBattery();
+            updateRegistry();
         }
     };
 
@@ -164,10 +165,18 @@ final class HardwarePanel {
         button(lab, "Cycle battery", 3, false, v -> cycleBattery());
         button(lab, "Cycle lab GPS", 4, false, v -> cycleFix());
 
+        LinearLayout board = section();
+        glyph(line(board, "Hardware registry", true, 0), 12, false);
+        registry = line(board, "", false, 4);
+        registry.setTypeface(Typeface.MONOSPACE);
+        registry.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        line(board, "Same status board written to AIOS-hardware.txt while AIOS Link is open. No coordinates.", false, 6);
+
         updateAccess();
         updateLocation();
         updateBattery();
         updateLab();
+        updateRegistry();
     }
 
     private Path labFile() {
@@ -187,12 +196,20 @@ final class HardwarePanel {
             return;
         }
         updateLab();
+        updateRegistry();
+        BatteryLink.refreshLab();
     }
 
     private void updateLab() {
         LabOverride current = LabOverride.read(labFile());
         labStatus.setText(current.summary()
-                + " Airplane, bars and battery reach the guest. GPS uses the location pipe. Sensor samples are unchanged.");
+                + " Airplane, bars and battery reach the guest. GPS uses the location pipe and needs AIOS Link open. Sensor samples are unchanged.");
+    }
+
+    private void updateRegistry() {
+        if (registry == null) return;
+        String snapshot = dev.aios.mobile.hal.AndroidHost.snapshot(activity);
+        registry.setText(snapshot.isEmpty() ? "Registry unavailable." : snapshot.trim());
     }
 
     private void cycleAirplane() {
@@ -215,9 +232,16 @@ final class HardwarePanel {
 
     View view() { return panel; }
 
-    void refresh() {
+    void sync() {
         updateAccess();
+        updateLocation();
         updateBattery();
+        updateLab();
+        updateRegistry();
+    }
+
+    void refresh() {
+        sync();
         // Read the same filtered stream inventory that GuestFiles prepares for the iPhone profile.
         int check = ++lensCheck;
         new Thread(() -> {

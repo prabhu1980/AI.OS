@@ -168,6 +168,11 @@ def build_firmware(overlay=None):
             raise ValueError("Unexpected fwprep dependency or checksum change")
         env["GOPROXY"] = "off"
         shutil.copytree(module, apfs, copy_function=shutil.copyfile)
+        # Go's module cache is read-only. The private copy must be writable before the patch.
+        for root, dirs, files in os.walk(apfs):
+            os.chmod(root, 0o755)
+            for name in files:
+                os.chmod(Path(root) / name, 0o644)
         subprocess.run(["git", "apply", "--no-index", "--unidiff-zero", "--whitespace=error"],
                        input=(fw / "go-apfs.patch").read_bytes().replace(b"\r\n", b"\n"),
                        cwd=apfs, env=env, check=True)

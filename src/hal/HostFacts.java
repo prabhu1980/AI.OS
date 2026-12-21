@@ -66,6 +66,9 @@ public final class HostFacts {
         return new Builder();
     }
 
+    public boolean airplane() { return airplane; }
+    public int signalBars() { return signalBars; }
+
     public static final class Builder {
         private boolean airplane, packetData, accelerometer, gyroscope, magnetometer, barometer;
         private boolean proximity, light, stepCounter, locationFresh, cameraBack, cameraFront;

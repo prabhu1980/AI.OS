@@ -6,7 +6,13 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
+import android.os.CancellationSignal;
 import android.os.SystemClock;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import dev.aios.mobile.hal.LabOverride;
 
@@ -46,8 +52,14 @@ public final class LocationPublisher {
             Files.deleteIfExists(dest);
             return;
         }
-        Location fix = newest(context.getSystemService(LocationManager.class));
+        LocationManager manager = context.getSystemService(LocationManager.class);
+        Location fix = newest(manager);
         long now = SystemClock.elapsedRealtimeNanos();
+        if (fix == null || age(fix, now) > LocationFix.MAX_AGE_MS) {
+            Location current = current(manager);
+            if (current != null) fix = current;
+            now = SystemClock.elapsedRealtimeNanos();
+        }
         long age = fix == null ? Long.MAX_VALUE : age(fix, now);
         byte[] packed = fix == null || age > LocationFix.MAX_AGE_MS ? null : LocationFix.record(nextGeneration(), age,
                 fix.getLatitude(), fix.getLongitude(), altitude(fix), fix.getAccuracy(),
@@ -99,6 +111,41 @@ public final class LocationPublisher {
             if (best == null || fix.getElapsedRealtimeNanos() > best.getElapsedRealtimeNanos()) best = fix;
         }
         return best;
+    }
+
+    /** Ask for one current fix when the last known reading is missing or older than two minutes. */
+    private static Location current(LocationManager manager) {
+        if (manager == null || Build.VERSION.SDK_INT < 30) return null;
+        String provider = provider(manager);
+        if (provider == null) return null;
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Location> holder = new AtomicReference<>();
+        CancellationSignal cancel = new CancellationSignal();
+        try {
+            manager.getCurrentLocation(provider, cancel, Runnable::run, location -> {
+                holder.set(location);
+                done.countDown();
+            });
+            if (!done.await(4, TimeUnit.SECONDS)) cancel.cancel();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            cancel.cancel();
+        } catch (RuntimeException unavailable) {
+            cancel.cancel();
+        }
+        return holder.get();
+    }
+
+    private static String provider(LocationManager manager) {
+        try {
+            if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) return LocationManager.GPS_PROVIDER;
+            if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) return LocationManager.NETWORK_PROVIDER;
+            if (Build.VERSION.SDK_INT >= 31 && manager.isProviderEnabled(LocationManager.FUSED_PROVIDER))
+                return LocationManager.FUSED_PROVIDER;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+        return null;
     }
 
     private static long age(Location fix, long now) {
