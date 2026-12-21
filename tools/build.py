@@ -70,10 +70,25 @@ def test():
     classes = ['SmartActions','GuestMailbox','ResourcePolicy','GuestFolder','FolderSyncPlan','FaceTimeInvite',
                'MessagePreviewText','QmiVoice','QmiSms','QmiNas','QmiDms','QmiUim','QmiSession','SideButtonState','JobReport',
                'hal/HalModule','hal/HalReport','hal/HalConfig','hal/HostFacts','hal/HalModules','hal/HalRegistry',
-               'hal/LabOverride','LocationFix','LabWalk','LabWalkSession','LabFeed','LabScenario']
+               'hal/LabOverride','LocationFix','LabWalk','LabWalkSession','LabFeed','LabScenario',
+               'HardwarePages','ConsoleTabs']
     run('javac','--release','8','-Xlint:-options','-encoding','UTF-8','-d',out,*[f'src/{s}.java' for s in classes],*tests)
     for test in tests:
         run('java','-ea','-cp',out,'dev.aios.mobile.'+test.stem)
+
+def signing_keystore():
+    chosen = None
+    if '--keystore' in sys.argv:
+        at = sys.argv.index('--keystore')
+        if at + 1 >= len(sys.argv) or sys.argv[at + 1].startswith('-'):
+            raise ValueError('Missing --keystore path')
+        chosen = sys.argv[at + 1]
+    elif os.environ.get('AIOS_KEYSTORE'):
+        chosen = os.environ['AIOS_KEYSTORE']
+    key = Path(chosen).expanduser() if chosen else cache/'development.keystore'
+    if key.exists() and key.is_dir():
+        raise ValueError('Keystore path is a directory')
+    return key
 
 def package():
     apk = engine()
@@ -128,8 +143,9 @@ def package():
                     out.writestr(name,so.read_bytes() if name.endswith('/libidroidpanel.so') else src.read(name))
         out.write('CREDITS.md','assets/AIOS-CREDITS.md')
     run(bt/'zipalign','-f','4',base,work/'aligned.apk')
-    key = cache/'development.keystore'
+    key = signing_keystore()
     if not key.exists():
+        key.parent.mkdir(parents=True, exist_ok=True)
         run('keytool','-genkeypair','-keystore',key,'-storepass','android','-alias','debug','-keyalg','RSA',
             '-keysize','2048','-validity','3650','-dname','CN=AIOS Local Development')
     output = ROOT/'build'/('AIOS-preview.apk' if preview else 'AIOS-arm64.apk')
