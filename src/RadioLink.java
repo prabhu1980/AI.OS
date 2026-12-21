@@ -108,6 +108,11 @@ final class RadioLink {
 
     static boolean smsReady() { return subscriber() != null; }
 
+    static boolean listening() { return current != null; }
+
+    /** Next NAS query reads the lab file. The guest already polls serving-system state. */
+    static void refreshLab() {}
+
     private static void clear(byte[][] values) {
         if (values != null) for (byte[] v : values) if (v != null) Arrays.fill(v, (byte)0);
     }
@@ -219,7 +224,9 @@ final class RadioLink {
                     ? sample : QmiNas.State.UNKNOWN;
             // Airplane mode and signal bars come from the phone. Voice registration
             // is still the virtual line, and a call still has no audio path.
-            return QmiNas.line(host, facts.airplane(), facts.signalBars());
+            String labRat = dev.aios.mobile.hal.LabOverride.read(
+                    a.getApplicationContext().getFilesDir().toPath().resolve("aios-lab.txt")).rat();
+            return QmiNas.line(host, facts.airplane(), facts.signalBars(), labRat);
         }
 
         void request(String number) {

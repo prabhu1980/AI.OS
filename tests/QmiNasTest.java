@@ -96,6 +96,11 @@ public final class QmiNasTest {
         State carried = QmiNas.line(new State(Registration.IN_SERVICE, Attach.UNKNOWN,
                 Attach.ATTACHED, Rat.NR5G));
         check(carried.voice == Attach.ATTACHED && carried.packet == Attach.ATTACHED && carried.rat == Rat.NR5G);
+        check(QmiNas.line(State.UNKNOWN, false, 4, "nr").rat == Rat.NR5G);
+        check(QmiNas.line(State.UNKNOWN, false, 3, "lte").rat == Rat.LTE);
+        check(QmiNas.line(State.UNKNOWN, false, 2, "umts").rat == Rat.UMTS);
+        check(QmiNas.line(State.UNKNOWN, false, 0, "none").registration == Registration.OUT_OF_SERVICE);
+        check(QmiNas.line(State.UNKNOWN, true, 4, "nr").registration == Registration.RADIO_OFF);
         expect("01 0c00 00 03 08 00 1100 2000 0000", null,
                 "01 1800 80 03 08 02 1100 2000 0c00 02 0400 0000 0000 01 0200 b508");
         expect("01 0c00 00 03 08 00 1200 2500 0000", null,

@@ -68,6 +68,8 @@ public final class HostFacts {
 
     public boolean airplane() { return airplane; }
     public int signalBars() { return signalBars; }
+    public boolean charging() { return charging; }
+    public String rat() { return rat; }
 
     public static final class Builder {
         private boolean airplane, packetData, accelerometer, gyroscope, magnetometer, barometer;

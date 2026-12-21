@@ -4,6 +4,8 @@ package dev.aios.mobile;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -33,8 +35,6 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Locale;
 
 import dev.aios.mobile.hal.LabOverride;
@@ -53,7 +53,7 @@ final class HardwarePanel {
     private final boolean dark;
     private final LinearLayout panel;
     private final Switch camera;
-    private final TextView access, lenses, place, reading, power, haptic, labStatus, registry;
+    private final TextView access, lenses, place, reading, power, haptic, labStatus, registry, feedHealth, feedLog;
     private final Button allow, settings, locate, test;
     private final SensorManager manager;
     private final RotationSource rotationSource;
@@ -70,6 +70,7 @@ final class HardwarePanel {
             updateLocation();
             updateBattery();
             updateRegistry();
+            updateFeed();
         }
     };
 
@@ -142,10 +143,12 @@ final class HardwarePanel {
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
                 v.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+                LabPipes.hardwareVisible(activity, true);
                 refresh();
             }
             @Override public void onViewDetachedFromWindow(View v) {
                 v.getViewTreeObserver().removeOnWindowFocusChangeListener(focus);
+                LabPipes.hardwareVisible(activity, false);
                 ++lensCheck;
                 stop();
             }
@@ -160,10 +163,32 @@ final class HardwarePanel {
         glyph(line(lab, "Lab values", true, 0), 12, false);
         labStatus = line(lab, "", false, 4);
         labStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        line(lab, "One tap sets several phone readings and sends them to iOS.", false, 6);
+        button(lab, "Low battery, weak signal", 3, false, v -> applyPreset(
+                LabOverride.lowBatteryWeakSignal(), "Low battery, weak signal · pushed to guest"));
+        button(lab, "Airplane mode", 5, false, v -> applyPreset(
+                LabOverride.airplaneMode(), "Airplane mode · pushed to guest"));
+        button(lab, "Full charge, 5G", 8, true, v -> applyPreset(
+                LabOverride.fullCharge5g(), "Full charge, 5G · pushed to guest"));
+        button(lab, "Use the real phone", 12, false, v -> applyPreset(
+                LabOverride.none(), "Real phone · lab overrides cleared"));
         button(lab, "Cycle airplane", 5, false, v -> cycleAirplane());
         button(lab, "Cycle signal bars", 8, false, v -> cycleBars());
         button(lab, "Cycle battery", 3, false, v -> cycleBattery());
+        button(lab, "Cycle charging", 3, false, v -> cycleCharge());
+        button(lab, "Cycle network", 8, false, v -> cycleRat());
         button(lab, "Cycle lab GPS", 4, false, v -> cycleFix());
+        button(lab, "Simulate walk", 4, false, v -> toggleWalk());
+
+        LinearLayout live = section();
+        glyph(line(live, "Live Lab Feed", true, 0), 12, false);
+        feedHealth = line(live, "", false, 4);
+        feedHealth.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        feedLog = line(live, "", false, 6);
+        feedLog.setTypeface(Typeface.MONOSPACE);
+        feedLog.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        button(live, "Copy lab snapshot", 12, false, v -> copySnapshot());
+        line(live, "Shows which phone bridges are ready and the latest lab actions. No personal location.", false, 6);
 
         LinearLayout board = section();
         glyph(line(board, "Hardware registry", true, 0), 12, false);
@@ -177,33 +202,31 @@ final class HardwarePanel {
         updateBattery();
         updateLab();
         updateRegistry();
-    }
-
-    private Path labFile() {
-        return activity.getFilesDir().toPath().resolve("aios-lab.txt");
+        updateFeed();
     }
 
     private LabOverride labNow() {
-        LabOverride current = LabOverride.read(labFile());
-        return current.valid() ? current : LabOverride.none();
+        return LabPipes.current(activity);
     }
 
-    private void saveLab(LabOverride next) {
-        try {
-            next.store(labFile());
-        } catch (IOException unavailable) {
+    private void saveLab(LabOverride next, String action) {
+        if (!LabPipes.save(activity, next, action)) {
             labStatus.setText("Lab file could not be saved.");
             return;
         }
         updateLab();
         updateRegistry();
-        BatteryLink.refreshLab();
+        updateFeed();
+    }
+
+    private void applyPreset(LabOverride next, String action) {
+        saveLab(next, action);
     }
 
     private void updateLab() {
-        LabOverride current = LabOverride.read(labFile());
+        LabOverride current = LabPipes.current(activity);
         labStatus.setText(current.summary()
-                + " Airplane, bars and battery reach the guest. GPS uses the location pipe and needs AIOS Link open. Sensor samples are unchanged.");
+                + " Airplane, bars, network, battery and charging reach the guest. GPS uses the location pipe and needs AIOS Link open. Sensor samples are unchanged.");
     }
 
     private void updateRegistry() {
@@ -212,22 +235,71 @@ final class HardwarePanel {
         registry.setText(snapshot.isEmpty() ? "Registry unavailable." : snapshot.trim());
     }
 
+    private void updateFeed() {
+        if (feedHealth == null || feedLog == null) return;
+        feedHealth.setText(LabPipes.health(activity));
+        feedLog.setText(LabPipes.FEED.recent());
+    }
+
     private void cycleAirplane() {
         Boolean current = labNow().airplane();
         Boolean next = current == null ? Boolean.TRUE : current ? Boolean.FALSE : null;
-        saveLab(labNow().withAirplane(next));
+        saveLab(labNow().withAirplane(next), next == null ? "Airplane -> real phone · pushed to guest"
+                : next ? "Airplane -> on · pushed to guest" : "Airplane -> off · pushed to guest");
     }
 
     private void cycleBars() {
-        saveLab(labNow().withBars(LabOverride.nextBars(labNow().bars())));
+        Integer next = LabOverride.nextBars(labNow().bars());
+        saveLab(labNow().withBars(next), next == null ? "Signal -> real phone · pushed to guest"
+                : "Signal -> " + next + " bars · pushed to guest");
     }
 
     private void cycleBattery() {
-        saveLab(labNow().withBattery(LabOverride.nextBattery(labNow().batteryPercent())));
+        Integer next = LabOverride.nextBattery(labNow().batteryPercent());
+        saveLab(labNow().withBattery(next), next == null ? "Battery -> real phone · pushed to guest"
+                : "Battery -> " + next + "% · pushed to guest");
+    }
+
+    private void cycleCharge() {
+        String next = LabOverride.nextCharge(labNow().charge());
+        saveLab(labNow().withCharge(next), "Charging -> " + LabOverride.chargeLabel(next) + " · pushed to guest");
+    }
+
+    private void cycleRat() {
+        String next = LabOverride.nextRat(labNow().rat());
+        saveLab(labNow().withRat(next), "Network -> " + LabOverride.ratLabel(next) + " · pushed to guest");
     }
 
     private void cycleFix() {
-        saveLab(labNow().withLabFix(!labNow().hasFix()));
+        String next = LabOverride.nextPlace(labNow().place());
+        LabOverride updated = labNow().withPlace(next);
+        if (next != null && labNow().walk()) updated = updated.withWalk(true);
+        saveLab(updated, next == null ? "GPS -> real phone"
+                : "GPS -> " + LabOverride.placeLabel(next) + (updated.walk() ? " (walk on)" : ""));
+    }
+
+    private void toggleWalk() {
+        boolean on = !labNow().walk();
+        LabOverride updated = labNow().withWalk(on);
+        String where = LabOverride.placeLabel(updated.place());
+        saveLab(updated, on ? "GPS -> " + where + " (walk on)" : "GPS walk off");
+    }
+
+    private void copySnapshot() {
+        String registryText = registry == null ? "" : registry.getText().toString();
+        String snapshot = LabPipes.FEED.snapshot(registryText, LabPipes.health(activity));
+        try {
+            ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+            if (clipboard == null) {
+                labStatus.setText("Clipboard unavailable.");
+                return;
+            }
+            clipboard.setPrimaryClip(ClipData.newPlainText("AIOS lab snapshot", snapshot));
+            LabPipes.note("Lab snapshot copied");
+            updateFeed();
+        } catch (RuntimeException unavailable) {
+            labStatus.setText("Clipboard unavailable.");
+        }
     }
 
     View view() { return panel; }
@@ -238,6 +310,7 @@ final class HardwarePanel {
         updateBattery();
         updateLab();
         updateRegistry();
+        updateFeed();
     }
 
     void refresh() {
@@ -441,6 +514,7 @@ final class HardwarePanel {
     }
 
     void stop() {
+        LabPipes.hardwareVisible(activity, false);
         finish("Cancelled");
         for (int i = 0; i < rows.length; i++) row(i, sensors[i] == null ? "Unavailable" : "Available");
         reading.setText("One reading per sensor. Nothing is saved.");

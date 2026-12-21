@@ -41,8 +41,10 @@ public final class LocationPublisher {
         LabOverride lab = LabOverride.read(home.resolve("aios-lab.txt"));
         if (lab.hasFix()) {
             long now = SystemClock.elapsedRealtimeNanos();
+            float speed = lab.walk() ? 1.2f : -1f;
+            float course = lab.walk() ? 0f : -1f;
             byte[] packed = LocationFix.record(nextGeneration(), 0, lab.latitude(), lab.longitude(),
-                    Float.NaN, lab.accuracy(), -1f, -1f, -1f, now);
+                    Float.NaN, lab.accuracy(), -1f, speed, course, now);
             if (packed != null) {
                 write(home, dest, packed);
                 return;
