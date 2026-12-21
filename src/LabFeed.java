@@ -40,12 +40,19 @@ public final class LabFeed {
     }
 
     public synchronized String recent() {
+        return recent(LIMIT);
+    }
+
+    public synchronized String recent(int limit) {
         if (events.isEmpty()) return "No lab actions yet.";
+        int keep = limit < 1 ? 1 : limit;
         StringBuilder text = new StringBuilder();
         Iterator<String> it = events.descendingIterator();
-        while (it.hasNext()) {
+        int shown = 0;
+        while (it.hasNext() && shown < keep) {
             if (text.length() > 0) text.append('\n');
             text.append(it.next());
+            shown++;
         }
         return text.toString();
     }

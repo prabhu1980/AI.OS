@@ -259,7 +259,10 @@ public final class ConsoleActivity extends Activity {
     @Override protected void onDestroy(){BluetoothAccessory.stop(this);FolderSync.pause(this);handler.removeCallbacksAndMessages(null);super.onDestroy();}
     private void refresh() {
         if(first!=null)first.refresh();
-        if(hardware!=null)hardware.sync();
+        if(hardware!=null){
+            if(page==HARDWARE) hardware.resume();
+            else hardware.sync();
+        }
         if(linkState!=null)linkState.setText(GuestRequests.status(this));
         if(clipboard!=null)clipboard.setText(GuestClipboard.liveStatus(this));
         if(developer!=null)developer.setText(DeveloperCheck.summary(this));
@@ -503,7 +506,7 @@ public final class ConsoleActivity extends Activity {
         row(9,"Bluetooth","Pair a headset, keyboard or speaker",()->Connections.bluetooth(this));
         row(10,"Audio output","Choose where guest media plays",()->Connections.audio(this));
         row(9,"Accessory battery","Read a paired Bluetooth LE device",()->BluetoothAccessory.choose(this));
-        row(HARDWARE,"Hardware","Registry, lab overrides, camera, motion and battery",()->render(HARDWARE));
+        row(HARDWARE,"Hardware","Lab, camera, motion, battery",()->render(HARDWARE));
         section("Performance");
         resources=label("",15,dim,false);add(resources,10);
         conditions=label("",15,dim,false);add(conditions,6);
