@@ -2,7 +2,7 @@
 
 Made by Purpledrops from heaven. This note is the boundary between a simulated answer and a real service. A passing response here means an iOS client can keep going. It does not mean a carrier, Apple, or a piece of silicon accepted anything.
 
-The published [0.5.0-alpha APK](https://github.com/prabhu1980/AIOS/releases/tag/v0.5.0-alpha) does not contain these changes. They are in this source tree. No physical phone has booted them.
+The published [0.5.0-alpha APK](https://github.com/prabhu1980/AI.OS/releases/tag/v0.5.0-alpha) does not contain these changes. They are in this source tree. No physical phone has booted them.
 
 ## Telephony
 
