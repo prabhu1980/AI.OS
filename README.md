@@ -28,7 +28,7 @@ AIOS adds its own setup and upgrade screens, a launcher, device controls, and **
 
 ## Install or update
 
-1. Download the APK from the [v0.5.0-alpha release](https://github.com/prabhu1980/AIOS/releases/tag/v0.5.0-alpha) and compare its SHA-256 with the checksum file on that page. Check the [compatibility list](COMPATIBILITY.md) first, and avoid running several copies of the engine.
+1. Download the APK from the [v0.5.0-alpha release](https://github.com/prabhu1980/AI.OS/releases/tag/v0.5.0-alpha) and compare its SHA-256 with the checksum file on that page. Check the [compatibility list](COMPATIBILITY.md) first, and avoid running several copies of the engine.
 2. Install the APK on the phone (allow installs from your browser or file manager when asked).
 3. **Updating from 0.1 to 0.4.1:** back up important data, shut down the guest, install the new APK over the existing app and choose **Update**. Keep the existing app and storage. Stop if Android reports a signing conflict.
 4. For a new installation, open **Start here**. AIOS contains no Apple software; it downloads the iOS firmware from Apple during setup (see above).
