@@ -33,7 +33,7 @@ The [upstream device report](https://github.com/tiann/iDroid/pull/1627#issuecomm
 
 **Android setup patch. Native Apple Account sign-in remains unavailable.** On the physical 0.4.0 guest, Settings displayed Apple’s own account panel and email field. A tester reported that Continue did not advance. No authentication was verified. The [firmware profile check](tools/check_profile.py) confirms that both APKs carry the same firmware preparation tool. Its pinned source marks Setup Assistant complete and removes the Apple Account, AuthKit and iCloud jobs.
 
-The 0.4.1 host removes web account actions from the [setup screen](https://github.com/prabhu1980/AIOS/blob/v0.4.1-alpha/docs/screens/setup.png) and checks storage for downloads and local IPSW installation. It uses the unchanged Link 0.4 build 4, kernel and firmware preparation binary. There is no new permission compared with 0.4.0.
+The 0.4.1 host removes web account actions from the [setup screen](https://github.com/prabhu1980/AI.OS/blob/v0.4.1-alpha/docs/screens/setup.png) and checks storage for downloads and local IPSW installation. It uses the unchanged Link 0.4 build 4, kernel and firmware preparation binary. There is no new permission compared with 0.4.0.
 
 - Android package `dev.aios.mobile` · version code 5 · APK SHA-256 `3f6b86391721e2c87623dba14a773f5dd269c5b2c5dad9ac90cf29217c3d29fa`
 - The Android 16 test emulator accepted the update over 0.3. Its installed APK matched the release file. Setup, storage text and the unsupported-CPU path passed. The setup screen showed no browser sign-in controls or credential fields.
@@ -85,7 +85,7 @@ See [compatibility](COMPATIBILITY.md), [integration](INTEGRATION.md) and [build 
 | UI | Checked launcher, Apple Account handoff to Chrome, synthetic FaceTime invitation and clearing, app pins, Wi-Fi, mobile and Bluetooth controls, speaker routing dialog, motion sample and performance preferences. Reviewed light 1080 × 2400, dark 720 × 1720 at 130% font size, and recorded launcher motion. |
 | Local text suggestions | The classifier selected the expected action on 15 of 15 held-out examples. These examples are a regression check. Everyday accuracy is unknown. |
 
-[Setup](https://github.com/prabhu1980/AIOS/blob/v0.3.0-alpha/docs/screens/setup.png) · [Device controls](docs/screens/device.png) · [Motion sample](docs/screens/motion.png) · [Draft using a fictional number](docs/screens/phone.png)
+[Setup](https://github.com/prabhu1980/AI.OS/blob/v0.3.0-alpha/docs/screens/setup.png) · [Device controls](docs/screens/device.png) · [Motion sample](docs/screens/motion.png) · [Draft using a fictional number](docs/screens/phone.png)
 
 ### Release identity
 
